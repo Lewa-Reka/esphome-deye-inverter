@@ -4,7 +4,7 @@ substitutions:
     uint8_t minutes = raw - (hours * 100);
     return ESPTime {.minute = minutes, .hour = hours};
   func_time_to_int: "return x.hour * 100 + x.minute;"
-  # write_lambda body for bitmask switches sharing a register (248, 274-279, 326).
+  # write_lambda body for bitmask switches sharing a register (248, 274-279 extra bits, 326).
   # A plain modbus_controller bitmask switch writes (state ? bitmask : 0) and wipes the
   # other bits, so read-modify-write through the hidden raw number `raw` of that register.
   bit_rmw_write: |-
@@ -98,667 +98,523 @@ datetime:
           value: !lambda ${func_time_to_int}
 
 switch:
-  # ==========================================
-  # TIME OF USE SELLING ENABLE (Address 248)
-  # ==========================================
-
-  # Bit 0: General Enable/Disable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  # --- Time of Use Master Enable (Register 248, Bit 0) ---
+  # Per Deye 1P Modbus RTU V119 protocol (p. 24), holding register 248 is a 16-bit bitfield:
+  #   - Bit 0:     Time of Use (Sell mode time point) master enable (0: disable, 1: enable)
+  #   - Bits 1-7:  Monday..Sunday enable flags (0: disable, 1: enable)
+  #   - Bit 8:     Work mode 3
+  # Using a direct `platform: modbus_controller` switch with `bitmask: 1` writes 0x0001 or 0x0000
+  # to the entire register without read-modify-write, wiping out all weekday enable bits (Bits 1-7).
+  # We use a template switch backed by `time_of_use_enabled_raw` to toggle only Bit 0 safely.
+  - platform: template
     name: "Time of Use"
     id: switch_time_of_use
-    register_type: holding
-    address: 248
-    bitmask: 0x0001
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
     icon: "mdi:toggle-switch"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_enabled_raw).state)) return {};
+      return ((int)id(time_of_use_enabled_raw).state & 0b00000001) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_enabled_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_enabled_raw
+                value: !lambda "return (int)id(time_of_use_enabled_raw).state | 0b00000001;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_enabled_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_enabled_raw
+                value: !lambda "return (int)id(time_of_use_enabled_raw).state & ~0b00000001;"
 
-  # Bit 1: Monday Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Monday"
-    id: switch_tou_monday
-    register_type: holding
-    address: 248
-    bitmask: 0x0002
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    icon: "mdi:calendar-range"
+  # --- Time of Use Slot Controls (Registers 274..279) ---
+  # Sell Mode corresponds to the undocumented bit 6 (0x40) of per-slot control registers 274-279.
+  # It is not documented in the V119 protocol, but enables battery discharge to grid down to the slot SoC.
+  # Note: Grid Charge (bit 0), Gen Charge (bit 1), and Sell Mode (bit 6) can be active simultaneously.
 
-  # Bit 2: Tuesday Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Tuesday"
-    id: switch_tou_tuesday
-    register_type: holding
-    address: 248
-    bitmask: 0x0004
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    icon: "mdi:calendar-range"
-
-  # Bit 3: Wednesday Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Wednesday"
-    id: switch_tou_wednesday
-    register_type: holding
-    address: 248
-    bitmask: 0x0008
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    icon: "mdi:calendar-range"
-
-  # Bit 4: Thursday Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Thursday"
-    id: switch_tou_thursday
-    register_type: holding
-    address: 248
-    bitmask: 0x0010
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    icon: "mdi:calendar-range"
-
-  # Bit 5: Friday Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Friday"
-    id: switch_tou_friday
-    register_type: holding
-    address: 248
-    bitmask: 0x0020
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    icon: "mdi:calendar-range"
-
-  # Bit 6: Saturday Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Saturday"
-    id: switch_tou_saturday
-    register_type: holding
-    address: 248
-    bitmask: 0x0040
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    icon: "mdi:calendar-range"
-
-  # Bit 7: Sunday Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Sunday"
-    id: switch_tou_sunday
-    register_type: holding
-    address: 248
-    bitmask: 0x0080
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    icon: "mdi:calendar-range"
-
-  # Bit 8: Operating Mode 3 (Spanish customer requirement)
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Mode 3 (Spain)"
-    id: switch_tou_mode_3
-    register_type: holding
-    address: 248
-    bitmask: 0x0100
-    write_lambda: |-
-      auto *raw = id(tou_selling_raw);
-      ${bit_rmw_write}
-    entity_category: config
-    icon: "mdi:cog-outline"
-
-  # ==========================================
-  # TIME OF USE 1 (Address 274)
-  # ==========================================
-
-  # TIME 1: Grid Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  # --- Time of Use Slot 1 Controls (Register 274) ---
+  - platform: template
     name: "Time of Use 1 Charge Enable"
     id: switch_time_point_1_charge_enable
-    register_type: holding
-    address: 274
-    bitmask: 1  # Bit 0: Grid charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_1_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:transmission-tower"
+    icon: "mdi:battery-plus"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_1_raw).state)) return {};
+      return ((int)id(time_of_use_1_raw).state & 0b00000001) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_1_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_1_raw
+                value: !lambda "return (int)id(time_of_use_1_raw).state | 0b00000001;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_1_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_1_raw
+                value: !lambda "return (int)id(time_of_use_1_raw).state & ~0b00000001;"
 
-  # TIME 1: Gen Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 1 Gen Charge Enable"
-    id: switch_time_point_1_gen_charge_enable
-    register_type: holding
-    address: 274
-    bitmask: 2  # Bit 1: Generator charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_1_control_raw);
-      ${bit_rmw_write}
+  - platform: template
+    name: "Time of Use 1 Gen Charge"
+    id: switch_time_point_1_gen_charge
     icon: "mdi:generator-stationary"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_1_raw).state)) return {};
+      return ((int)id(time_of_use_1_raw).state & 0b00000010) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_1_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_1_raw
+                value: !lambda "return (int)id(time_of_use_1_raw).state | 0b00000010;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_1_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_1_raw
+                value: !lambda "return (int)id(time_of_use_1_raw).state & ~0b00000010;"
 
-  # TIME 1: GM Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 1 GM Mode"
-    id: switch_time_point_1_gm_mode
-    register_type: holding
-    address: 274
-    bitmask: 4  # Bit 2: GM Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_1_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-g-box"
-
-  # TIME 1: BU Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 1 BU Mode"
-    id: switch_time_point_1_bu_mode
-    register_type: holding
-    address: 274
-    bitmask: 8  # Bit 3: BU Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_1_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-b-box"
-
-  # TIME 1: CH Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 1 CH Mode"
-    id: switch_time_point_1_ch_mode
-    register_type: holding
-    address: 274
-    bitmask: 16 # Bit 4: CH Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_1_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-c-box"
-
-  # ==========================================
-  # TIME OF USE 2 (Address 275)
-  # ==========================================
-
-  # TIME 2: Grid Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 2 Charge Enable"
-    id: switch_time_point_2_charge_enable
-    register_type: holding
-    address: 275
-    bitmask: 1  # Bit 0: Grid charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_2_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:transmission-tower"
-
-  # TIME 2: Gen Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 2 Gen Charge Enable"
-    id: switch_time_point_2_gen_charge_enable
-    register_type: holding
-    address: 275
-    bitmask: 2  # Bit 1: Generator charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_2_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:generator-stationary"
-
-  # TIME 2: GM Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 2 GM Mode"
-    id: switch_time_point_2_gm_mode
-    register_type: holding
-    address: 275
-    bitmask: 4  # Bit 2: GM Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_2_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-g-box"
-
-  # TIME 2: BU Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 2 BU Mode"
-    id: switch_time_point_2_bu_mode
-    register_type: holding
-    address: 275
-    bitmask: 8  # Bit 3: BU Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_2_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-b-box"
-  
-  # TIME 2: CH Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 2 CH Mode"
-    id: switch_time_point_2_ch_mode
-    register_type: holding
-    address: 275
-    bitmask: 16 # Bit 4: CH Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_2_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-c-box"
-
-
-  # ==========================================
-  # TIME OF USE 3 (Address 276)
-  # ==========================================
-  
-  # TIME 3: Grid Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 3 Charge Enable"
-    id: switch_time_point_3_charge_enable
-    register_type: holding
-    address: 276
-    bitmask: 1  # Bit 0: Grid charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_3_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:transmission-tower"
-
-  # TIME 3: Gen Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 3 Gen Charge Enable"
-    id: switch_time_point_3_gen_charge_enable
-    register_type: holding
-    address: 276
-    bitmask: 2  # Bit 1: Generator charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_3_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:generator-stationary"
-
-  # TIME 3: GM Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 3 GM Mode"
-    id: switch_time_point_3_gm_mode
-    register_type: holding
-    address: 276
-    bitmask: 4  # Bit 2: GM Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_3_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-g-box"
-
-  # TIME 3: BU Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 3 BU Mode"
-    id: switch_time_point_3_bu_mode
-    register_type: holding
-    address: 276
-    bitmask: 8  # Bit 3: BU Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_3_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-b-box"
-
-  # TIME 3: CH Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 3 CH Mode"
-    id: switch_time_point_3_ch_mode
-    register_type: holding
-    address: 276
-    bitmask: 16 # Bit 4: CH Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_3_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-c-box"
-
-
-  # ==========================================
-  # TIME OF USE 4 (Address 277)
-  # ==========================================
-
-  # TIME 4: Grid Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 4 Charge Enable"
-    id: switch_time_point_4_charge_enable
-    register_type: holding
-    address: 277
-    bitmask: 1  # Bit 0: Grid charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_4_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:transmission-tower"
-
-  # TIME 4: Gen Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 4 Gen Charge Enable"
-    id: switch_time_point_4_gen_charge_enable
-    register_type: holding
-    address: 277
-    bitmask: 2  # Bit 1: Generator charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_4_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:generator-stationary"
-
-  # TIME 4: GM Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 4 GM Mode"
-    id: switch_time_point_4_gm_mode
-    register_type: holding
-    address: 277
-    bitmask: 4  # Bit 2: GM Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_4_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-g-box"
-
-  # TIME 4: BU Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 4 BU Mode"
-    id: switch_time_point_4_bu_mode
-    register_type: holding
-    address: 277
-    bitmask: 8  # Bit 3: BU Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_4_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-b-box"
-
-  # TIME 4: CH Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 4 CH Mode"
-    id: switch_time_point_4_ch_mode
-    register_type: holding
-    address: 277
-    bitmask: 16 # Bit 4: CH Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_4_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-c-box"
-
-
-  # ==========================================
-  # TIME OF USE 5 (Address 278)
-  # ==========================================
-
-  # TIME 5: Grid Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 5 Charge Enable"
-    id: switch_time_point_5_charge_enable
-    register_type: holding
-    address: 278
-    bitmask: 1  # Bit 0: Grid charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_5_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:transmission-tower"
-
-  # TIME 5: Gen Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 5 Gen Charge Enable"
-    id: switch_time_point_5_gen_charge_enable
-    register_type: holding
-    address: 278
-    bitmask: 2  # Bit 1: Generator charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_5_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:generator-stationary"
-
-  # TIME 5: GM Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 5 GM Mode"
-    id: switch_time_point_5_gm_mode
-    register_type: holding
-    address: 278
-    bitmask: 4  # Bit 2: GM Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_5_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-g-box"
-
-  # TIME 5: BU Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 5 BU Mode"
-    id: switch_time_point_5_bu_mode
-    register_type: holding
-    address: 278
-    bitmask: 8  # Bit 3: BU Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_5_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-b-box"
-
-  # TIME 5: CH Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 5 CH Mode"
-    id: switch_time_point_5_ch_mode
-    register_type: holding
-    address: 278
-    bitmask: 16 # Bit 4: CH Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_5_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-c-box"
-
-  # ==========================================
-  # TIME OF USE 6 (Address 279)
-  # ==========================================
-
-  # TIME 6: Grid Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 6 Charge Enable"
-    id: switch_time_point_6_charge_enable
-    register_type: holding
-    address: 279
-    bitmask: 1  # Bit 0: Grid charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_6_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:transmission-tower"
-
-  # TIME 6: Gen Charge Enable
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 6 Gen Charge Enable"
-    id: switch_time_point_6_gen_charge_enable
-    register_type: holding
-    address: 279
-    bitmask: 2  # Bit 1: Generator charge enable
-    write_lambda: |-
-      auto *raw = id(tou_slot_6_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:generator-stationary"
-
-  # TIME 6: GM Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 6 GM Mode"
-    id: switch_time_point_6_gm_mode
-    register_type: holding
-    address: 279
-    bitmask: 4  # Bit 2: GM Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_6_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-g-box"
-
-  # TIME 6: BU Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 6 BU Mode"
-    id: switch_time_point_6_bu_mode
-    register_type: holding
-    address: 279
-    bitmask: 8  # Bit 3: BU Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_6_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-b-box"
-
-  # TIME 6: CH Mode
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 6 CH Mode"
-    id: switch_time_point_6_ch_mode
-    register_type: holding
-    address: 279
-    bitmask: 16 # Bit 4: CH Mode
-    write_lambda: |-
-      auto *raw = id(tou_slot_6_control_raw);
-      ${bit_rmw_write}
-    icon: "mdi:alpha-c-box"
-
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  - platform: template
     name: "Time of Use 1 Sell Mode"
     id: switch_time_point_1_sell_mode
-    register_type: holding
-    address: 274
-    bitmask: 64 # Bit 6: Sell mode (undocumented, see #125)
-    write_lambda: |-
-      auto *raw = id(tou_slot_1_control_raw);
-      ${bit_rmw_write}
     icon: "mdi:transmission-tower-export"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_1_raw).state)) return {};
+      return ((int)id(time_of_use_1_raw).state & 0b01000000) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_1_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_1_raw
+                value: !lambda "return (int)id(time_of_use_1_raw).state | 0b01000000;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_1_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_1_raw
+                value: !lambda "return (int)id(time_of_use_1_raw).state & ~0b01000000;"
 
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  # --- Time of Use Slot 2 Controls (Register 275) ---
+  - platform: template
+    name: "Time of Use 2 Charge Enable"
+    id: switch_time_point_2_charge_enable
+    icon: "mdi:battery-plus"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_2_raw).state)) return {};
+      return ((int)id(time_of_use_2_raw).state & 0b00000001) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_2_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_2_raw
+                value: !lambda "return (int)id(time_of_use_2_raw).state | 0b00000001;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_2_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_2_raw
+                value: !lambda "return (int)id(time_of_use_2_raw).state & ~0b00000001;"
+
+  - platform: template
+    name: "Time of Use 2 Gen Charge"
+    id: switch_time_point_2_gen_charge
+    icon: "mdi:generator-stationary"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_2_raw).state)) return {};
+      return ((int)id(time_of_use_2_raw).state & 0b00000010) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_2_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_2_raw
+                value: !lambda "return (int)id(time_of_use_2_raw).state | 0b00000010;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_2_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_2_raw
+                value: !lambda "return (int)id(time_of_use_2_raw).state & ~0b00000010;"
+
+  - platform: template
     name: "Time of Use 2 Sell Mode"
     id: switch_time_point_2_sell_mode
-    register_type: holding
-    address: 275
-    bitmask: 64 # Bit 6: Sell mode (undocumented, see #125)
-    write_lambda: |-
-      auto *raw = id(tou_slot_2_control_raw);
-      ${bit_rmw_write}
     icon: "mdi:transmission-tower-export"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_2_raw).state)) return {};
+      return ((int)id(time_of_use_2_raw).state & 0b01000000) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_2_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_2_raw
+                value: !lambda "return (int)id(time_of_use_2_raw).state | 0b01000000;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_2_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_2_raw
+                value: !lambda "return (int)id(time_of_use_2_raw).state & ~0b01000000;"
 
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  # --- Time of Use Slot 3 Controls (Register 276) ---
+  - platform: template
+    name: "Time of Use 3 Charge Enable"
+    id: switch_time_point_3_charge_enable
+    icon: "mdi:battery-plus"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_3_raw).state)) return {};
+      return ((int)id(time_of_use_3_raw).state & 0b00000001) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_3_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_3_raw
+                value: !lambda "return (int)id(time_of_use_3_raw).state | 0b00000001;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_3_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_3_raw
+                value: !lambda "return (int)id(time_of_use_3_raw).state & ~0b00000001;"
+
+  - platform: template
+    name: "Time of Use 3 Gen Charge"
+    id: switch_time_point_3_gen_charge
+    icon: "mdi:generator-stationary"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_3_raw).state)) return {};
+      return ((int)id(time_of_use_3_raw).state & 0b00000010) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_3_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_3_raw
+                value: !lambda "return (int)id(time_of_use_3_raw).state | 0b00000010;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_3_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_3_raw
+                value: !lambda "return (int)id(time_of_use_3_raw).state & ~0b00000010;"
+
+  - platform: template
     name: "Time of Use 3 Sell Mode"
     id: switch_time_point_3_sell_mode
-    register_type: holding
-    address: 276
-    bitmask: 64 # Bit 6: Sell mode (undocumented, see #125)
-    write_lambda: |-
-      auto *raw = id(tou_slot_3_control_raw);
-      ${bit_rmw_write}
     icon: "mdi:transmission-tower-export"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_3_raw).state)) return {};
+      return ((int)id(time_of_use_3_raw).state & 0b01000000) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_3_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_3_raw
+                value: !lambda "return (int)id(time_of_use_3_raw).state | 0b01000000;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_3_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_3_raw
+                value: !lambda "return (int)id(time_of_use_3_raw).state & ~0b01000000;"
 
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  # --- Time of Use Slot 4 Controls (Register 277) ---
+  - platform: template
+    name: "Time of Use 4 Charge Enable"
+    id: switch_time_point_4_charge_enable
+    icon: "mdi:battery-plus"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_4_raw).state)) return {};
+      return ((int)id(time_of_use_4_raw).state & 0b00000001) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_4_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_4_raw
+                value: !lambda "return (int)id(time_of_use_4_raw).state | 0b00000001;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_4_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_4_raw
+                value: !lambda "return (int)id(time_of_use_4_raw).state & ~0b00000001;"
+
+  - platform: template
+    name: "Time of Use 4 Gen Charge"
+    id: switch_time_point_4_gen_charge
+    icon: "mdi:generator-stationary"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_4_raw).state)) return {};
+      return ((int)id(time_of_use_4_raw).state & 0b00000010) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_4_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_4_raw
+                value: !lambda "return (int)id(time_of_use_4_raw).state | 0b00000010;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_4_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_4_raw
+                value: !lambda "return (int)id(time_of_use_4_raw).state & ~0b00000010;"
+
+  - platform: template
     name: "Time of Use 4 Sell Mode"
     id: switch_time_point_4_sell_mode
-    register_type: holding
-    address: 277
-    bitmask: 64 # Bit 6: Sell mode (undocumented, see #125)
-    write_lambda: |-
-      auto *raw = id(tou_slot_4_control_raw);
-      ${bit_rmw_write}
     icon: "mdi:transmission-tower-export"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_4_raw).state)) return {};
+      return ((int)id(time_of_use_4_raw).state & 0b01000000) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_4_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_4_raw
+                value: !lambda "return (int)id(time_of_use_4_raw).state | 0b01000000;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_4_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_4_raw
+                value: !lambda "return (int)id(time_of_use_4_raw).state & ~0b01000000;"
 
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  # --- Time of Use Slot 5 Controls (Register 278) ---
+  - platform: template
+    name: "Time of Use 5 Charge Enable"
+    id: switch_time_point_5_charge_enable
+    icon: "mdi:battery-plus"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_5_raw).state)) return {};
+      return ((int)id(time_of_use_5_raw).state & 0b00000001) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_5_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_5_raw
+                value: !lambda "return (int)id(time_of_use_5_raw).state | 0b00000001;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_5_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_5_raw
+                value: !lambda "return (int)id(time_of_use_5_raw).state & ~0b00000001;"
+
+  - platform: template
+    name: "Time of Use 5 Gen Charge"
+    id: switch_time_point_5_gen_charge
+    icon: "mdi:generator-stationary"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_5_raw).state)) return {};
+      return ((int)id(time_of_use_5_raw).state & 0b00000010) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_5_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_5_raw
+                value: !lambda "return (int)id(time_of_use_5_raw).state | 0b00000010;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_5_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_5_raw
+                value: !lambda "return (int)id(time_of_use_5_raw).state & ~0b00000010;"
+
+  - platform: template
     name: "Time of Use 5 Sell Mode"
     id: switch_time_point_5_sell_mode
-    register_type: holding
-    address: 278
-    bitmask: 64 # Bit 6: Sell mode (undocumented, see #125)
-    write_lambda: |-
-      auto *raw = id(tou_slot_5_control_raw);
-      ${bit_rmw_write}
     icon: "mdi:transmission-tower-export"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_5_raw).state)) return {};
+      return ((int)id(time_of_use_5_raw).state & 0b01000000) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_5_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_5_raw
+                value: !lambda "return (int)id(time_of_use_5_raw).state | 0b01000000;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_5_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_5_raw
+                value: !lambda "return (int)id(time_of_use_5_raw).state & ~0b01000000;"
 
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+  # --- Time of Use Slot 6 Controls (Register 279) ---
+  - platform: template
+    name: "Time of Use 6 Charge Enable"
+    id: switch_time_point_6_charge_enable
+    icon: "mdi:battery-plus"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_6_raw).state)) return {};
+      return ((int)id(time_of_use_6_raw).state & 0b00000001) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_6_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_6_raw
+                value: !lambda "return (int)id(time_of_use_6_raw).state | 0b00000001;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_6_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_6_raw
+                value: !lambda "return (int)id(time_of_use_6_raw).state & ~0b00000001;"
+
+  - platform: template
+    name: "Time of Use 6 Gen Charge"
+    id: switch_time_point_6_gen_charge
+    icon: "mdi:generator-stationary"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_6_raw).state)) return {};
+      return ((int)id(time_of_use_6_raw).state & 0b00000010) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_6_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_6_raw
+                value: !lambda "return (int)id(time_of_use_6_raw).state | 0b00000010;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_6_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_6_raw
+                value: !lambda "return (int)id(time_of_use_6_raw).state & ~0b00000010;"
+
+  - platform: template
     name: "Time of Use 6 Sell Mode"
     id: switch_time_point_6_sell_mode
-    register_type: holding
-    address: 279
-    bitmask: 64 # Bit 6: Sell mode (undocumented, see #125)
-    write_lambda: |-
-      auto *raw = id(tou_slot_6_control_raw);
-      ${bit_rmw_write}
     icon: "mdi:transmission-tower-export"
+    optimistic: true
+    restore_mode: DISABLED
+    lambda: |-
+      if (isnan(id(time_of_use_6_raw).state)) return {};
+      return ((int)id(time_of_use_6_raw).state & 0b01000000) != 0;
+    turn_on_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_6_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_6_raw
+                value: !lambda "return (int)id(time_of_use_6_raw).state | 0b01000000;"
+    turn_off_action:
+      - if:
+          condition:
+            lambda: "return !isnan(id(time_of_use_6_raw).state);"
+          then:
+            - number.set:
+                id: time_of_use_6_raw
+                value: !lambda "return (int)id(time_of_use_6_raw).state & ~0b01000000;"
 
-  # Master switch to control Grid Charge across all 6 time points
   - platform: template
     name: "Time of Use All Charge Enable"
     id: switch_time_of_use_all_charge_enable
-    icon: "mdi:transmission-tower"
+    icon: "mdi:battery-plus"
     optimistic: true
     restore_mode: DISABLED
     disabled_by_default: true
@@ -791,7 +647,375 @@ switch:
       - switch.turn_off:
           id: switch_time_point_6_charge_enable
 
-  # Master switch to control Generator Charge across all 6 time points
+  # --- Extra bits of 248 and 274-279 (read-modify-write through the same raw numbers) ---
+  # 248 bits 1-7 = weekdays (V119 p. 24); bit 8 = Mode 3. 274-279 bits 2-4 = GM/BU/CH
+  # (undocumented, see docs/FEATURES.md).
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Monday"
+    id: switch_tou_monday
+    register_type: holding
+    address: 248
+    bitmask: 0x0002
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    icon: "mdi:calendar-range"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Tuesday"
+    id: switch_tou_tuesday
+    register_type: holding
+    address: 248
+    bitmask: 0x0004
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    icon: "mdi:calendar-range"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Wednesday"
+    id: switch_tou_wednesday
+    register_type: holding
+    address: 248
+    bitmask: 0x0008
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    icon: "mdi:calendar-range"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Thursday"
+    id: switch_tou_thursday
+    register_type: holding
+    address: 248
+    bitmask: 0x0010
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    icon: "mdi:calendar-range"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Friday"
+    id: switch_tou_friday
+    register_type: holding
+    address: 248
+    bitmask: 0x0020
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    icon: "mdi:calendar-range"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Saturday"
+    id: switch_tou_saturday
+    register_type: holding
+    address: 248
+    bitmask: 0x0040
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    icon: "mdi:calendar-range"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Sunday"
+    id: switch_tou_sunday
+    register_type: holding
+    address: 248
+    bitmask: 0x0080
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    icon: "mdi:calendar-range"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Mode 3 (Spain)"
+    id: switch_tou_mode_3
+    register_type: holding
+    address: 248
+    bitmask: 0x0100
+    write_lambda: |-
+      auto *raw = id(time_of_use_enabled_raw);
+      ${bit_rmw_write}
+    entity_category: config
+    icon: "mdi:cog-outline"
+
+  # ==========================================
+  # TIME OF USE 1 (Address 274)
+  # ==========================================
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 1 GM Mode"
+    id: switch_time_point_1_gm_mode
+    register_type: holding
+    address: 274
+    bitmask: 4  # Bit 2: GM Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_1_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-g-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 1 BU Mode"
+    id: switch_time_point_1_bu_mode
+    register_type: holding
+    address: 274
+    bitmask: 8  # Bit 3: BU Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_1_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-b-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 1 CH Mode"
+    id: switch_time_point_1_ch_mode
+    register_type: holding
+    address: 274
+    bitmask: 16 # Bit 4: CH Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_1_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-c-box"
+
+  # ==========================================
+  # TIME OF USE 2 (Address 275)
+  # ==========================================
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 2 GM Mode"
+    id: switch_time_point_2_gm_mode
+    register_type: holding
+    address: 275
+    bitmask: 4  # Bit 2: GM Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_2_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-g-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 2 BU Mode"
+    id: switch_time_point_2_bu_mode
+    register_type: holding
+    address: 275
+    bitmask: 8  # Bit 3: BU Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_2_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-b-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 2 CH Mode"
+    id: switch_time_point_2_ch_mode
+    register_type: holding
+    address: 275
+    bitmask: 16 # Bit 4: CH Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_2_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-c-box"
+
+
+  # ==========================================
+  # TIME OF USE 3 (Address 276)
+  # ==========================================
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 3 GM Mode"
+    id: switch_time_point_3_gm_mode
+    register_type: holding
+    address: 276
+    bitmask: 4  # Bit 2: GM Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_3_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-g-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 3 BU Mode"
+    id: switch_time_point_3_bu_mode
+    register_type: holding
+    address: 276
+    bitmask: 8  # Bit 3: BU Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_3_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-b-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 3 CH Mode"
+    id: switch_time_point_3_ch_mode
+    register_type: holding
+    address: 276
+    bitmask: 16 # Bit 4: CH Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_3_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-c-box"
+
+
+  # ==========================================
+  # TIME OF USE 4 (Address 277)
+  # ==========================================
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 4 GM Mode"
+    id: switch_time_point_4_gm_mode
+    register_type: holding
+    address: 277
+    bitmask: 4  # Bit 2: GM Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_4_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-g-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 4 BU Mode"
+    id: switch_time_point_4_bu_mode
+    register_type: holding
+    address: 277
+    bitmask: 8  # Bit 3: BU Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_4_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-b-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 4 CH Mode"
+    id: switch_time_point_4_ch_mode
+    register_type: holding
+    address: 277
+    bitmask: 16 # Bit 4: CH Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_4_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-c-box"
+
+
+  # ==========================================
+  # TIME OF USE 5 (Address 278)
+  # ==========================================
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 5 GM Mode"
+    id: switch_time_point_5_gm_mode
+    register_type: holding
+    address: 278
+    bitmask: 4  # Bit 2: GM Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_5_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-g-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 5 BU Mode"
+    id: switch_time_point_5_bu_mode
+    register_type: holding
+    address: 278
+    bitmask: 8  # Bit 3: BU Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_5_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-b-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 5 CH Mode"
+    id: switch_time_point_5_ch_mode
+    register_type: holding
+    address: 278
+    bitmask: 16 # Bit 4: CH Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_5_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-c-box"
+
+  # ==========================================
+  # TIME OF USE 6 (Address 279)
+  # ==========================================
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 6 GM Mode"
+    id: switch_time_point_6_gm_mode
+    register_type: holding
+    address: 279
+    bitmask: 4  # Bit 2: GM Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_6_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-g-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 6 BU Mode"
+    id: switch_time_point_6_bu_mode
+    register_type: holding
+    address: 279
+    bitmask: 8  # Bit 3: BU Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_6_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-b-box"
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 6 CH Mode"
+    id: switch_time_point_6_ch_mode
+    register_type: holding
+    address: 279
+    bitmask: 16 # Bit 4: CH Mode
+    write_lambda: |-
+      auto *raw = id(time_of_use_6_raw);
+      ${bit_rmw_write}
+    icon: "mdi:alpha-c-box"
+
   - platform: template
     name: "Time of Use All Gen Charge Enable"
     id: switch_time_of_use_all_gen_charge_enable
@@ -800,35 +1024,127 @@ switch:
     restore_mode: DISABLED
     disabled_by_default: true
     lambda: |-
-      return id(switch_time_point_1_gen_charge_enable).state;
+      return id(switch_time_point_1_gen_charge).state;
     turn_on_action:
       - switch.turn_on:
-          id: switch_time_point_1_gen_charge_enable
+          id: switch_time_point_1_gen_charge
       - switch.turn_on:
-          id: switch_time_point_2_gen_charge_enable
+          id: switch_time_point_2_gen_charge
       - switch.turn_on:
-          id: switch_time_point_3_gen_charge_enable
+          id: switch_time_point_3_gen_charge
       - switch.turn_on:
-          id: switch_time_point_4_gen_charge_enable
+          id: switch_time_point_4_gen_charge
       - switch.turn_on:
-          id: switch_time_point_5_gen_charge_enable
+          id: switch_time_point_5_gen_charge
       - switch.turn_on:
-          id: switch_time_point_6_gen_charge_enable
+          id: switch_time_point_6_gen_charge
     turn_off_action:
       - switch.turn_off:
-          id: switch_time_point_1_gen_charge_enable
+          id: switch_time_point_1_gen_charge
       - switch.turn_off:
-          id: switch_time_point_2_gen_charge_enable
+          id: switch_time_point_2_gen_charge
       - switch.turn_off:
-          id: switch_time_point_3_gen_charge_enable
+          id: switch_time_point_3_gen_charge
       - switch.turn_off:
-          id: switch_time_point_4_gen_charge_enable
+          id: switch_time_point_4_gen_charge
       - switch.turn_off:
-          id: switch_time_point_5_gen_charge_enable
+          id: switch_time_point_5_gen_charge
       - switch.turn_off:
-          id: switch_time_point_6_gen_charge_enable
+          id: switch_time_point_6_gen_charge
 
 number:
+  # --- Time of Use Master & Weekday Enable Raw Word (Register 248) ---
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use Enabled Raw"
+    id: time_of_use_enabled_raw
+    register_type: holding
+    address: 248
+    value_type: U_WORD
+    min_value: 0
+    max_value: 65535
+    step: 1
+    internal: true
+
+  # --- Time of Use Raw Slot Control Words (Registers 274..279) ---
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 1 Raw"
+    id: time_of_use_1_raw
+    register_type: holding
+    address: 274
+    value_type: U_WORD
+    min_value: 0
+    max_value: 65535
+    step: 1
+    internal: true
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 2 Raw"
+    id: time_of_use_2_raw
+    register_type: holding
+    address: 275
+    value_type: U_WORD
+    min_value: 0
+    max_value: 65535
+    step: 1
+    internal: true
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 3 Raw"
+    id: time_of_use_3_raw
+    register_type: holding
+    address: 276
+    value_type: U_WORD
+    min_value: 0
+    max_value: 65535
+    step: 1
+    internal: true
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 4 Raw"
+    id: time_of_use_4_raw
+    register_type: holding
+    address: 277
+    value_type: U_WORD
+    min_value: 0
+    max_value: 65535
+    step: 1
+    internal: true
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 5 Raw"
+    id: time_of_use_5_raw
+    register_type: holding
+    address: 278
+    value_type: U_WORD
+    min_value: 0
+    max_value: 65535
+    step: 1
+    internal: true
+
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Time of Use 6 Raw"
+    id: time_of_use_6_raw
+    register_type: holding
+    address: 279
+    value_type: U_WORD
+    min_value: 0
+    max_value: 65535
+    step: 1
+    internal: true
   - platform: modbus_controller
     use_write_multiple: true
     name: "Time of Use 1 Start Raw"
@@ -1075,347 +1391,233 @@ number:
     mode: box
     icon: "mdi:power-plug"
 
-  # ==========================================
-  # TIME OF USE 1 (Address 268)
-  # ==========================================
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 1 SoC RAW"
-    id: time_of_use_1_soc_raw
-    register_type: holding
-    address: 268
-    value_type: U_WORD
-    internal: true
-
-  - platform: template
     name: "Time of Use 1 SoC"
     id: time_of_use_1_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 268
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    # READ: Isolate the Low Byte to get the Grid SoC
-    lambda: |-
-      if (isnan(id(time_of_use_1_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_1_soc_raw).state;
-      return raw & 0x00FF;
-    # WRITE: Keep the High Byte intact and overwrite the Low Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_1_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0xFF00) | (uint16_t) x).perform();
+    lambda: "return (int)x & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_1_gen_soc).state)) return {};
+      uint16_t gen = (uint16_t)id(time_of_use_1_gen_soc).state;
+      return (gen << 8) | ((uint8_t)x);
 
-  - platform: template
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
     name: "Time of Use 1 Gen SoC"
     id: time_of_use_1_gen_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 268
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    # READ: Isolate the High Byte and shift it 8 positions right to get the Gen SoC
-    lambda: |-
-      if (isnan(id(time_of_use_1_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_1_soc_raw).state;
-      return (raw >> 8) & 0x00FF;
-    # WRITE: Keep the Low Byte intact and overwrite the High Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_1_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0x00FF) | ((uint16_t) x << 8)).perform();
+    lambda: "return ((int)x >> 8) & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_1_soc).state)) return {};
+      uint16_t batt = (uint16_t)id(time_of_use_1_soc).state;
+      return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
-  # ==========================================
-  # TIME OF USE 2 (Address 269)
-  # ==========================================
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 2 SoC RAW"
-    id: time_of_use_2_soc_raw
-    register_type: holding
-    address: 269
-    value_type: U_WORD
-    internal: true
-
-  - platform: template
     name: "Time of Use 2 SoC"
     id: time_of_use_2_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 269
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    # READ: Isolate the Low Byte to get the Grid SoC
-    lambda: |-
-      if (isnan(id(time_of_use_2_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_2_soc_raw).state;
-      return raw & 0x00FF;
-    # WRITE: Keep the High Byte intact and overwrite the Low Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_2_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0xFF00) | (uint16_t) x).perform();
+    lambda: "return (int)x & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_2_gen_soc).state)) return {};
+      uint16_t gen = (uint16_t)id(time_of_use_2_gen_soc).state;
+      return (gen << 8) | ((uint8_t)x);
 
-  - platform: template
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
     name: "Time of Use 2 Gen SoC"
     id: time_of_use_2_gen_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 269
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    # READ: Isolate the High Byte and shift it 8 positions right to get the Gen SoC
-    lambda: |-
-      if (isnan(id(time_of_use_2_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_2_soc_raw).state;
-      return (raw >> 8) & 0x00FF;
-    # WRITE: Keep the Low Byte intact and overwrite the High Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_2_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0x00FF) | ((uint16_t) x << 8)).perform();
+    lambda: "return ((int)x >> 8) & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_2_soc).state)) return {};
+      uint16_t batt = (uint16_t)id(time_of_use_2_soc).state;
+      return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
-  # ==========================================
-  # TIME OF USE 3 (Address 270)
-  # ==========================================
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 3 SoC RAW"
-    id: time_of_use_3_soc_raw
-    register_type: holding
-    address: 270
-    value_type: U_WORD
-    internal: true
-
-  - platform: template
     name: "Time of Use 3 SoC"
     id: time_of_use_3_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 270
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    # READ: Isolate the Low Byte to get the Grid SoC
-    lambda: |-
-      if (isnan(id(time_of_use_3_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_3_soc_raw).state;
-      return raw & 0x00FF;
-    # WRITE: Keep the High Byte intact and overwrite the Low Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_3_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0xFF00) | (uint16_t) x).perform();
+    lambda: "return (int)x & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_3_gen_soc).state)) return {};
+      uint16_t gen = (uint16_t)id(time_of_use_3_gen_soc).state;
+      return (gen << 8) | ((uint8_t)x);
 
-  - platform: template
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
     name: "Time of Use 3 Gen SoC"
     id: time_of_use_3_gen_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 270
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    # READ: Isolate the High Byte and shift it 8 positions right to get the Gen SoC
-    lambda: |-
-      if (isnan(id(time_of_use_3_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_3_soc_raw).state;
-      return (raw >> 8) & 0x00FF;
-    # WRITE: Keep the Low Byte intact and overwrite the High Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_3_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0x00FF) | ((uint16_t) x << 8)).perform();
+    lambda: "return ((int)x >> 8) & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_3_soc).state)) return {};
+      uint16_t batt = (uint16_t)id(time_of_use_3_soc).state;
+      return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
-  # ==========================================
-  # TIME OF USE 4 (Address 271)
-  # ==========================================
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 4 SoC RAW"
-    id: time_of_use_4_soc_raw
-    register_type: holding
-    address: 271
-    value_type: U_WORD
-    internal: true
-
-  - platform: template
     name: "Time of Use 4 SoC"
     id: time_of_use_4_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 271
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    # READ: Isolate the Low Byte to get the Grid SoC
-    lambda: |-
-      if (isnan(id(time_of_use_4_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_4_soc_raw).state;
-      return raw & 0x00FF;
-    # WRITE: Keep the High Byte intact and overwrite the Low Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_4_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0xFF00) | (uint16_t) x).perform();
+    lambda: "return (int)x & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_4_gen_soc).state)) return {};
+      uint16_t gen = (uint16_t)id(time_of_use_4_gen_soc).state;
+      return (gen << 8) | ((uint8_t)x);
 
-  - platform: template
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
     name: "Time of Use 4 Gen SoC"
     id: time_of_use_4_gen_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 271
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    # READ: Isolate the High Byte and shift it 8 positions right to get the Gen SoC
-    lambda: |-
-      if (isnan(id(time_of_use_4_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_4_soc_raw).state;
-      return (raw >> 8) & 0x00FF;
-    # WRITE: Keep the Low Byte intact and overwrite the High Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_4_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0x00FF) | ((uint16_t) x << 8)).perform();
+    lambda: "return ((int)x >> 8) & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_4_soc).state)) return {};
+      uint16_t batt = (uint16_t)id(time_of_use_4_soc).state;
+      return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
-  # ==========================================
-  # TIME OF USE 5 (Address 272)
-  # ==========================================
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 5 SoC RAW"
-    id: time_of_use_5_soc_raw
-    register_type: holding
-    address: 272
-    value_type: U_WORD
-    internal: true
-
-  - platform: template
     name: "Time of Use 5 SoC"
     id: time_of_use_5_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 272
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    # READ: Isolate the Low Byte to get the Grid SoC
-    lambda: |-
-      if (isnan(id(time_of_use_5_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_5_soc_raw).state;
-      return raw & 0x00FF;
-    # WRITE: Keep the High Byte intact and overwrite the Low Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_5_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0xFF00) | (uint16_t) x).perform();
+    lambda: "return (int)x & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_5_gen_soc).state)) return {};
+      uint16_t gen = (uint16_t)id(time_of_use_5_gen_soc).state;
+      return (gen << 8) | ((uint8_t)x);
 
-  - platform: template
-    name: "Time of Use 5 Gen SoC"
-    id: time_of_use_5_gen_soc
-    unit_of_measurement: "%"
-    device_class: battery
-    min_value: 0
-    max_value: 100
-    step: 1
-    mode: box
-    icon: "mdi:generator-stationary"
-    # READ: Isolate the High Byte and shift it 8 positions right to get the Gen SoC
-    lambda: |-
-      if (isnan(id(time_of_use_5_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_5_soc_raw).state;
-      return (raw >> 8) & 0x00FF;
-    # WRITE: Keep the Low Byte intact and overwrite the High Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_5_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0x00FF) | ((uint16_t) x << 8)).perform();
-
-  # ==========================================
-  # TIME OF USE 6 (Address 273)
-  # ==========================================
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 6 SoC RAW"
-    id: time_of_use_6_soc_raw
-    register_type: holding
-    address: 273
+    name: "Time of Use 5 Gen SoC"
+    id: time_of_use_5_gen_soc
+    unit_of_measurement: "%"
+    address: 272
+    min_value: 0
+    max_value: 100
+    step: 1
     value_type: U_WORD
-    internal: true
+    mode: box
+    icon: "mdi:generator-stationary"
+    lambda: "return ((int)x >> 8) & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_5_soc).state)) return {};
+      uint16_t batt = (uint16_t)id(time_of_use_5_soc).state;
+      return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
-  - platform: template
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
     name: "Time of Use 6 SoC"
     id: time_of_use_6_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 273
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    # READ: Isolate the Low Byte to get the Grid SoC
-    lambda: |-
-      if (isnan(id(time_of_use_6_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_6_soc_raw).state;
-      return raw & 0x00FF;
-    # WRITE: Keep the High Byte intact and overwrite the Low Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_6_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0xFF00) | (uint16_t) x).perform();
+    lambda: "return (int)x & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_6_gen_soc).state)) return {};
+      uint16_t gen = (uint16_t)id(time_of_use_6_gen_soc).state;
+      return (gen << 8) | ((uint8_t)x);
 
-  - platform: template
+  - platform: modbus_controller
+    use_write_multiple: true
+    modbus_controller_id: ${modbus_controller_id}
     name: "Time of Use 6 Gen SoC"
     id: time_of_use_6_gen_soc
     unit_of_measurement: "%"
-    device_class: battery
+    address: 273
     min_value: 0
     max_value: 100
     step: 1
+    value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    # READ: Isolate the High Byte and shift it 8 positions right to get the Gen SoC
-    lambda: |-
-      if (isnan(id(time_of_use_6_soc_raw).state)) return {};
-      uint16_t raw = (uint16_t)id(time_of_use_6_soc_raw).state;
-      return (raw >> 8) & 0x00FF;
-    # WRITE: Keep the Low Byte intact and overwrite the High Byte
-    set_action:
-      - lambda: |-
-          auto *raw = id(time_of_use_6_soc_raw);
-          if (std::isnan(raw->state)) return;  // register not read yet
-          raw->make_call().set_value(((uint16_t) raw->state & 0x00FF) | ((uint16_t) x << 8)).perform();
+    lambda: "return ((int)x >> 8) & 0x00FF;"
+    write_lambda: |-
+      if (isnan(id(time_of_use_6_soc).state)) return {};
+      uint16_t batt = (uint16_t)id(time_of_use_6_soc).state;
+      return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
   - platform: template
     mode: box
@@ -1518,67 +1720,3 @@ number:
       - number.set:
           id: time_of_use_6_soc
           value: !lambda "return x;"
-
-  # Hidden raw registers for the read-modify-write of the bitmask switches above
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use Selling Raw"
-    id: tou_selling_raw
-    address: 248
-    value_type: U_WORD
-    internal: true
-
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 1 Control Raw"
-    id: tou_slot_1_control_raw
-    address: 274
-    value_type: U_WORD
-    internal: true
-
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 2 Control Raw"
-    id: tou_slot_2_control_raw
-    address: 275
-    value_type: U_WORD
-    internal: true
-
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 3 Control Raw"
-    id: tou_slot_3_control_raw
-    address: 276
-    value_type: U_WORD
-    internal: true
-
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 4 Control Raw"
-    id: tou_slot_4_control_raw
-    address: 277
-    value_type: U_WORD
-    internal: true
-
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 5 Control Raw"
-    id: tou_slot_5_control_raw
-    address: 278
-    value_type: U_WORD
-    internal: true
-
-  - platform: modbus_controller
-    use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
-    name: "Time of Use 6 Control Raw"
-    id: tou_slot_6_control_raw
-    address: 279
-    value_type: U_WORD
-    internal: true
