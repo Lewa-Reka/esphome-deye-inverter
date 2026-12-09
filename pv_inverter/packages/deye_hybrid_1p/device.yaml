@@ -74,9 +74,9 @@ sensor:
           uint16_t value = (uint16_t)x;
           // Extract lower nibble (bits 0-3)
           uint16_t phases = value & 0x0F;
-          // Validation: if value exceeds 3 phases, use default of 3
+          // Validation: out-of-range value falls back to 1 phase (single-phase inverter)
           if (phases < 1 || phases > 3) {
-            return 3.0;
+            return 1.0;
           }
           return (float)phases;
 
@@ -505,7 +505,8 @@ number:
     name: "Self Check Time"
     id: self_check_time
     register_type: holding
-    address: 61
+    # V119 p. 6: self-check time is reg 21 (reg 61 is DayReactive PowerWh)
+    address: 21
     unit_of_measurement: "s"
     min_value: 0
     max_value: 1000

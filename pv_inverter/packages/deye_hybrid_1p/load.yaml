@@ -161,10 +161,10 @@ sensor:
     id: power_losses
     unit_of_measurement: "W"
     device_class: power
-    state_class: total_increasing
+    state_class: measurement
     accuracy_decimals: 1
     lambda: |-
-      return (id(pv1_power).state + id(pv2_power).state + id(battery_power).state - id(output_power).state);
+      return (id(pv1_power).state + id(pv2_power).state + id(pv3_power).state + id(pv4_power).state + id(battery_power).state - id(output_power).state);
     icon: "mdi:home-lightning-bolt"
 
   - platform: template
