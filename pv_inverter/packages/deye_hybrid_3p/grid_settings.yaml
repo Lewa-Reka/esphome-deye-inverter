@@ -15,12 +15,22 @@
 # Optional 3P package: grid protection and grid-support curves (Modbus RTU V105.4).
 # Writes are blocked unless "Allow Changes (AT YOUR OWN RISK)" is on. Not included by default.
 
+substitutions:
+  grid_settings_update_interval: 60s
+
 esphome:
-  min_version: "2025.7.0"
+  min_version: "2026.11.0"
   devices:
     - id: grid_settings_device
       name: "${friendly_name} Grid Settings"
       relation: child
+
+modbus_controller:
+  - id: ${modbus_controller_id}_grid_settings
+    address: ${modbus_inverter_address}
+    modbus_id: modbus_1
+    setup_priority: -100
+    update_interval: ${grid_settings_update_interval}
 
 switch:
   - platform: template
@@ -583,7 +593,7 @@ select:
 number:
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Grid Settings Reg 365 Raw"
     id: grid_settings_reg_365_raw
     register_type: holding
@@ -595,20 +605,19 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
-    skip_updates: 11
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Grid Settings Reg 374 Raw"
     id: grid_settings_reg_374_raw
     register_type: holding
@@ -620,20 +629,19 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
-    skip_updates: 11
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Grid Settings Reg 383 Raw"
     id: grid_settings_reg_383_raw
     register_type: holding
@@ -645,20 +653,19 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
-    skip_updates: 11
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Grid Settings Reg 395 Raw"
     id: grid_settings_reg_395_raw
     register_type: holding
@@ -670,20 +677,19 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
-    skip_updates: 11
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Grid Settings Reg 404 Raw"
     id: grid_settings_reg_404_raw
     register_type: holding
@@ -695,20 +701,19 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
-    skip_updates: 11
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Grid Settings Reg 482 Raw"
     id: grid_settings_reg_482_raw
     register_type: holding
@@ -720,13 +725,12 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
-    skip_updates: 11
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x;
@@ -754,7 +758,7 @@ number:
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
@@ -782,7 +786,7 @@ number:
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
@@ -810,7 +814,7 @@ number:
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
@@ -838,14 +842,14 @@ number:
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Reconnect Voltage Max"
     id: reconnect_voltage_max
     register_type: holding
@@ -860,21 +864,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "V"
     device_class: voltage
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Reconnect Voltage Min"
     id: reconnect_voltage_min
     register_type: holding
@@ -889,21 +892,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "V"
     device_class: voltage
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Reconnect Frequency Max"
     id: reconnect_frequency_max
     register_type: holding
@@ -918,21 +920,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Reconnect Frequency Min"
     id: reconnect_frequency_min
     register_type: holding
@@ -947,21 +948,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Voltage Trip 1"
     id: over_voltage_trip_1
     register_type: holding
@@ -976,21 +976,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "V"
     device_class: voltage
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Voltage Trip 2"
     id: over_voltage_trip_2
     register_type: holding
@@ -1005,21 +1004,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "V"
     device_class: voltage
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Voltage Trip 1"
     id: under_voltage_trip_1
     register_type: holding
@@ -1034,21 +1032,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "V"
     device_class: voltage
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Voltage Trip 2"
     id: under_voltage_trip_2
     register_type: holding
@@ -1063,21 +1060,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "V"
     device_class: voltage
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Frequency Trip 1"
     id: over_frequency_trip_1
     register_type: holding
@@ -1092,21 +1088,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Frequency Trip 2"
     id: over_frequency_trip_2
     register_type: holding
@@ -1121,21 +1116,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Frequency Trip 1"
     id: under_frequency_trip_1
     register_type: holding
@@ -1150,21 +1144,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Frequency Trip 2"
     id: under_frequency_trip_2
     register_type: holding
@@ -1179,21 +1172,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Voltage Long Trip"
     id: over_voltage_long_trip
     register_type: holding
@@ -1208,21 +1200,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "V"
     device_class: voltage
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Lock In"
     id: volt_var_lock_in
     register_type: holding
@@ -1236,21 +1227,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Lock Out"
     id: volt_var_lock_out
     register_type: holding
@@ -1264,21 +1254,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Voltage 1"
     id: v_watt_voltage_1
     register_type: holding
@@ -1292,21 +1281,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Power 1"
     id: v_watt_power_1
     register_type: holding
@@ -1320,21 +1308,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Voltage 2"
     id: v_watt_voltage_2
     register_type: holding
@@ -1348,21 +1335,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Power 2"
     id: v_watt_power_2
     register_type: holding
@@ -1376,21 +1362,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Voltage 3"
     id: v_watt_voltage_3
     register_type: holding
@@ -1404,21 +1389,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Power 3"
     id: v_watt_power_3
     register_type: holding
@@ -1432,21 +1416,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Voltage 4"
     id: v_watt_voltage_4
     register_type: holding
@@ -1460,21 +1443,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(U) Power 4"
     id: v_watt_power_4
     register_type: holding
@@ -1488,21 +1470,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Voltage 1"
     id: volt_var_voltage_1
     register_type: holding
@@ -1516,21 +1497,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Reactive 1"
     id: volt_var_reactive_1
     register_type: holding
@@ -1544,21 +1524,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Voltage 2"
     id: volt_var_voltage_2
     register_type: holding
@@ -1572,21 +1551,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Reactive 2"
     id: volt_var_reactive_2
     register_type: holding
@@ -1600,21 +1578,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Voltage 3"
     id: volt_var_voltage_3
     register_type: holding
@@ -1628,21 +1605,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Reactive 3"
     id: volt_var_reactive_3
     register_type: holding
@@ -1656,21 +1632,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Voltage 4"
     id: volt_var_voltage_4
     register_type: holding
@@ -1684,21 +1659,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(U) Reactive 4"
     id: volt_var_reactive_4
     register_type: holding
@@ -1712,21 +1686,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Stop Freq Under"
     id: freq_watt_under_stop
     register_type: holding
@@ -1741,21 +1714,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Start Freq Under"
     id: freq_watt_under_hz_1
     register_type: holding
@@ -1770,21 +1742,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Drop Under"
     id: freq_watt_under_droop_1
     register_type: holding
@@ -1798,21 +1769,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%PE/Hz"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Start Delay Under"
     id: freq_watt_under_start_delay
     register_type: holding
@@ -1827,21 +1797,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Stop Delay Under"
     id: freq_watt_under_stop_delay
     register_type: holding
@@ -1856,21 +1825,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Stop Freq Over"
     id: freq_watt_over_stop_hz
     register_type: holding
@@ -1885,21 +1853,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Start Freq Over"
     id: freq_watt_over_hz_1
     register_type: holding
@@ -1914,21 +1881,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "Hz"
     device_class: frequency
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Drop Over"
     id: freq_watt_over_droop_1
     register_type: holding
@@ -1942,21 +1908,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%PE/Hz"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Start Delay Over"
     id: freq_watt_over_start_delay
     register_type: holding
@@ -1971,21 +1936,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "P(f) Stop Delay Over"
     id: freq_watt_over_stop_delay
     register_type: holding
@@ -2000,21 +1964,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 10
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 10;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Power 1"
     id: watt_var_power_1
     register_type: holding
@@ -2028,21 +1991,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Reactive 1"
     id: watt_var_reactive_1
     register_type: holding
@@ -2056,21 +2018,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Power 2"
     id: watt_var_power_2
     register_type: holding
@@ -2084,21 +2045,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Reactive 2"
     id: watt_var_reactive_2
     register_type: holding
@@ -2112,21 +2072,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Power 3"
     id: watt_var_power_3
     register_type: holding
@@ -2140,21 +2099,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Reactive 3"
     id: watt_var_reactive_3
     register_type: holding
@@ -2168,21 +2126,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Power 4"
     id: watt_var_power_4
     register_type: holding
@@ -2196,21 +2153,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Q(P) Reactive 4"
     id: watt_var_reactive_4
     register_type: holding
@@ -2224,21 +2180,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) Power 1"
     id: watt_pf_power_1
     register_type: holding
@@ -2252,21 +2207,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) PF 1"
     id: watt_pf_pf_1
     register_type: holding
@@ -2279,21 +2233,20 @@ number:
     icon: "mdi:angle-acute"
     entity_category: config
     device_id: grid_settings_device
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) Power 2"
     id: watt_pf_power_2
     register_type: holding
@@ -2307,21 +2260,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) PF 2"
     id: watt_pf_pf_2
     register_type: holding
@@ -2334,21 +2286,20 @@ number:
     icon: "mdi:angle-acute"
     entity_category: config
     device_id: grid_settings_device
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) Power 3"
     id: watt_pf_power_3
     register_type: holding
@@ -2362,21 +2313,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) PF 3"
     id: watt_pf_pf_3
     register_type: holding
@@ -2389,21 +2339,20 @@ number:
     icon: "mdi:angle-acute"
     entity_category: config
     device_id: grid_settings_device
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) Power 4"
     id: watt_pf_power_4
     register_type: holding
@@ -2417,21 +2366,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "PF(P) PF 4"
     id: watt_pf_pf_4
     register_type: holding
@@ -2444,21 +2392,20 @@ number:
     icon: "mdi:angle-acute"
     entity_category: config
     device_id: grid_settings_device
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Voltage Trip 1 Delay"
     id: over_voltage_trip_1_delay
     register_type: holding
@@ -2473,21 +2420,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Voltage Trip 2 Delay"
     id: over_voltage_trip_2_delay
     register_type: holding
@@ -2502,21 +2448,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Voltage Trip 1 Delay"
     id: under_voltage_trip_1_delay
     register_type: holding
@@ -2531,21 +2476,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Voltage Trip 2 Delay"
     id: under_voltage_trip_2_delay
     register_type: holding
@@ -2560,21 +2504,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Frequency Trip 1 Delay"
     id: over_frequency_trip_1_delay
     register_type: holding
@@ -2589,21 +2532,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Over Frequency Trip 2 Delay"
     id: over_frequency_trip_2_delay
     register_type: holding
@@ -2618,21 +2560,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Frequency Trip 1 Delay"
     id: under_frequency_trip_1_delay
     register_type: holding
@@ -2647,21 +2588,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "Under Frequency Trip 2 Delay"
     id: under_frequency_trip_2_delay
     register_type: holding
@@ -2676,21 +2616,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "LVRT 1"
     id: lvrt_1
     register_type: holding
@@ -2704,21 +2643,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "LVRT 2"
     id: lvrt_2
     register_type: holding
@@ -2732,21 +2670,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "HVRT 1"
     id: hvrt_1
     register_type: holding
@@ -2760,21 +2697,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "HVRT 2"
     id: hvrt_2
     register_type: holding
@@ -2788,21 +2724,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "HVRT 3"
     id: hvrt_3
     register_type: holding
@@ -2816,21 +2751,20 @@ number:
     entity_category: config
     device_id: grid_settings_device
     unit_of_measurement: "%"
-    skip_updates: 11
     multiply: 100
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 100;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "LVRT 1 Time"
     id: lvrt_1_time
     register_type: holding
@@ -2845,21 +2779,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "LVRT 2 Time"
     id: lvrt_2_time
     register_type: holding
@@ -2874,21 +2807,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "HVRT 1 Time"
     id: hvrt_1_time
     register_type: holding
@@ -2903,21 +2835,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "HVRT 2 Time"
     id: hvrt_2_time
     register_type: holding
@@ -2932,21 +2863,20 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;
 
   - platform: modbus_controller
     use_write_multiple: true
-    modbus_controller_id: ${modbus_controller_id}
+    modbus_controller_id: ${modbus_controller_id}_grid_settings
     name: "HVRT 3 Time"
     id: hvrt_3_time
     register_type: holding
@@ -2961,14 +2891,13 @@ number:
     device_id: grid_settings_device
     unit_of_measurement: "s"
     device_class: duration
-    skip_updates: 11
     multiply: 1000
     write_lambda: |-
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
         item->publish_state(x);
-        item->set_timeout("gs_revert", 500, [item, current]() { item->publish_state(current); });
+        App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
       return x * 1000;

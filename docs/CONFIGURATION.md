@@ -2,7 +2,7 @@
 
 ## 🔧 Configuration Options
 
-Requires **ESPHome 2026.8.0** or newer.
+Requires **ESPHome 2026.11.0** or newer.
 
 ### Main Configuration (`pv-inverter.yaml`)
 
@@ -32,7 +32,7 @@ Safe mode defaults are exposed in Home Assistant on the **Config** sub-device (`
 
 ### Grid Settings package (3P only, opt-in)
 
-Optional package for grid protection and grid-support curves. Requires **ESPHome 2025.7.0** or newer (Home Assistant sub-devices). Not enabled in the default `pv-inverter.Deye-SG0XLP3.yaml` / `pv-inverter.Deye-SG0XHP3.yaml` files.
+Optional package for grid protection and grid-support curves. Requires **ESPHome 2026.11.0** or newer (Home Assistant sub-devices). Not enabled in the default `pv-inverter.Deye-SG0XLP3.yaml` / `pv-inverter.Deye-SG0XHP3.yaml` files.
 
 Add a second GitHub package next to the inverter package:
 
