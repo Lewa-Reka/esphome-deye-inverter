@@ -15,3 +15,15 @@ Contributions are welcome! Areas where help is needed:
 3. Make your changes with proper testing
 4. Update documentation as needed
 5. Submit a pull request with detailed description
+
+### Standards
+
+[AGENTS.md](../AGENTS.md) and [pv_inverter/AGENTS.md](../pv_inverter/AGENTS.md) hold the project rules. They apply to people and AI agents alike.
+
+### Changing a Register, Scale or Bit
+
+Behaviour differs between inverter models and firmware versions. Check [docs/firmware](firmware/README.md) first, then include in the pull request:
+
+- inverter model and MAIN firmware version
+- raw register value
+- value shown on the inverter screen at the same moment

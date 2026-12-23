@@ -43,6 +43,8 @@ body:
         For example: v0.9.0, latest commit hash, or branch name.
       placeholder: v0.9.0
   - type: input
+    validations:
+      required: true
     id: inverter_model
     attributes:
       label: Deye inverter model
@@ -51,13 +53,25 @@ body:
         For example: SUN-12K-SG04LP3-EU etc.
       placeholder: e.g., SUN-12K-SG04LP3-EU
   - type: input
+    validations:
+      required: true
     id: inverter_firmware
     attributes:
       label: Inverter firmware version
       description: >
-        What firmware version is installed on your Deye inverter?
-        You can find this information in the inverter's display menu.
-      placeholder: e.g., 1072
+        Full MAIN and HMI versions from the inverter's display menu.
+        On 3P they are also in the "Device MAIN Firmware Version" and "Device HMI Firmware Version" entities.
+        Register scales differ between versions, so wrong readings cannot be solved without this.
+      placeholder: e.g., MAIN 3002-1134-1E10, HMI 2001-C051
+  - type: textarea
+    id: readings
+    attributes:
+      label: Wrong readings
+      description: >
+        Only for wrong values. For each entity, give the value in Home Assistant
+        and the value on the inverter's own screen at the same moment.
+      placeholder: |
+        Daily PV Production: Home Assistant 0.6 kWh, inverter screen 6.0 kWh
   - type: markdown
     attributes:
       value: |
