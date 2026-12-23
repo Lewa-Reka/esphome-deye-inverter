@@ -102,17 +102,13 @@ switch:
     entity_category: config
     icon: mdi:toggle-switch
     
-  # ==========================================
-  # CT & METER CONFIGURATION (Address 326)
-  # ==========================================
-
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
     name: "Meter 1 CT Enable"
     register_type: holding
     address: 326
-    bitmask: 0x0001  # Bit 0: Enable Meter 1 CT
+    bitmask: 0x0001
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -125,7 +121,7 @@ switch:
     name: "Meter Phase A Enable"
     register_type: holding
     address: 326
-    bitmask: 0x0002  # Bit 1: Enable Phase A
+    bitmask: 0x0002
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -138,7 +134,7 @@ switch:
     name: "Meter Phase B Enable"
     register_type: holding
     address: 326
-    bitmask: 0x0004  # Bit 2: Enable Phase B
+    bitmask: 0x0004
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -151,7 +147,7 @@ switch:
     name: "Meter Phase C Enable"
     register_type: holding
     address: 326
-    bitmask: 0x0008  # Bit 3: Enable Phase C
+    bitmask: 0x0008
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -164,7 +160,7 @@ switch:
     name: "AC Couple on Grid Side (ActoGrid)"
     register_type: holding
     address: 326
-    bitmask: 0x0040  # Bit 6: Enable ActoGrid
+    bitmask: 0x0040
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -177,7 +173,7 @@ switch:
     name: "AC Couple on Load Side (ActoLoad)"
     register_type: holding
     address: 326
-    bitmask: 0x0080  # Bit 7: Enable ActoLoad
+    bitmask: 0x0080
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -190,7 +186,7 @@ switch:
     name: "Meter 2 CT Enable"
     register_type: holding
     address: 326
-    bitmask: 0x1000  # Bit 12: Enable Meter 2 CT
+    bitmask: 0x1000
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -203,7 +199,7 @@ switch:
     name: "Generator Force Open"
     register_type: holding
     address: 326
-    bitmask: 0x2000  # Bit 13: Enable Generator force open
+    bitmask: 0x2000
     write_lambda: |-
       auto *raw = id(meter_type_raw);
       ${bit_rmw_write}
@@ -505,7 +501,6 @@ number:
     name: "Self Check Time"
     id: self_check_time
     register_type: holding
-    # V119 p. 6: self-check time is reg 21 (reg 61 is DayReactive PowerWh)
     address: 21
     unit_of_measurement: "s"
     min_value: 0
@@ -515,9 +510,6 @@ number:
     mode: box
     icon: "mdi:timer-check"
 
-  # ==========================================
-  # HIDDEN RAW CONTROLLER (Address 326)
-  # ==========================================
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
@@ -525,13 +517,9 @@ number:
     id: meter_type_raw
     address: 326
     value_type: U_WORD
-    # This keeps the component hidden from Home Assistant
     internal: true
 
 select:
-  # ==========================================
-  # METER TYPE SELECTION (Address 326, Bits 8-11)
-  # ==========================================
   - platform: template
     name: "Meter Type"
     id: meter_type_select
@@ -544,7 +532,6 @@ select:
       - "Eastron SDM230 (1-Phase)"
       - "Chint DDSU666 (1-Phase)"
     
-    # READ: Extracts bits 8-11, shifts them right by 8 positions, and maps to text
     lambda: |-
       if (isnan(id(meter_type_raw).state)) {
         return {};
@@ -562,7 +549,6 @@ select:
       
       return {};
       
-    # WRITE: read-modify-write of bits 8-11, skipped until the register has been read
     set_action:
       - lambda: |-
           auto *raw = id(meter_type_raw);

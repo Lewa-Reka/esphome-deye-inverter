@@ -13,6 +13,8 @@
    
   ***3 Phases Recommended baud rate: 9600 (default, nothing to change)***
 
+Known differences between models and firmware versions: [docs/firmware](firmware/README.md).
+
 ### Deye Inverter Configuration
 
 To set the baud rate on your Deye inverter:

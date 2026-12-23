@@ -4,9 +4,6 @@ substitutions:
     uint8_t minutes = raw - (hours * 100);
     return ESPTime {.minute = minutes, .hour = hours};
   func_time_to_int: "return x.hour * 100 + x.minute;"
-  # write_lambda body for bitmask switches sharing a register (248, 274-279 extra bits, 326).
-  # A plain modbus_controller bitmask switch writes (state ? bitmask : 0) and wipes the
-  # other bits, so read-modify-write through the hidden raw number `raw` of that register.
   bit_rmw_write: |-
     if (std::isnan(raw->state)) {
       ESP_LOGW("deye", "%s: register not read yet, write skipped", item->get_name().c_str());
@@ -98,14 +95,6 @@ datetime:
           value: !lambda ${func_time_to_int}
 
 switch:
-  # --- Time of Use Master Enable (Register 248, Bit 0) ---
-  # Per Deye 1P Modbus RTU V119 protocol (p. 24), holding register 248 is a 16-bit bitfield:
-  #   - Bit 0:     Time of Use (Sell mode time point) master enable (0: disable, 1: enable)
-  #   - Bits 1-7:  Monday..Sunday enable flags (0: disable, 1: enable)
-  #   - Bit 8:     Work mode 3
-  # Using a direct `platform: modbus_controller` switch with `bitmask: 1` writes 0x0001 or 0x0000
-  # to the entire register without read-modify-write, wiping out all weekday enable bits (Bits 1-7).
-  # We use a template switch backed by `time_of_use_enabled_raw` to toggle only Bit 0 safely.
   - platform: template
     name: "Time of Use"
     id: switch_time_of_use
@@ -132,12 +121,6 @@ switch:
                 id: time_of_use_enabled_raw
                 value: !lambda "return (int)id(time_of_use_enabled_raw).state & ~0b00000001;"
 
-  # --- Time of Use Slot Controls (Registers 274..279) ---
-  # Sell Mode corresponds to the undocumented bit 6 (0x40) of per-slot control registers 274-279.
-  # It is not documented in the V119 protocol, but enables battery discharge to grid down to the slot SoC.
-  # Note: Grid Charge (bit 0), Gen Charge (bit 1), and Sell Mode (bit 6) can be active simultaneously.
-
-  # --- Time of Use Slot 1 Controls (Register 274) ---
   - platform: template
     name: "Time of Use 1 Charge Enable"
     id: switch_time_point_1_charge_enable
@@ -216,7 +199,6 @@ switch:
                 id: time_of_use_1_raw
                 value: !lambda "return (int)id(time_of_use_1_raw).state & ~0b01000000;"
 
-  # --- Time of Use Slot 2 Controls (Register 275) ---
   - platform: template
     name: "Time of Use 2 Charge Enable"
     id: switch_time_point_2_charge_enable
@@ -295,7 +277,6 @@ switch:
                 id: time_of_use_2_raw
                 value: !lambda "return (int)id(time_of_use_2_raw).state & ~0b01000000;"
 
-  # --- Time of Use Slot 3 Controls (Register 276) ---
   - platform: template
     name: "Time of Use 3 Charge Enable"
     id: switch_time_point_3_charge_enable
@@ -374,7 +355,6 @@ switch:
                 id: time_of_use_3_raw
                 value: !lambda "return (int)id(time_of_use_3_raw).state & ~0b01000000;"
 
-  # --- Time of Use Slot 4 Controls (Register 277) ---
   - platform: template
     name: "Time of Use 4 Charge Enable"
     id: switch_time_point_4_charge_enable
@@ -453,7 +433,6 @@ switch:
                 id: time_of_use_4_raw
                 value: !lambda "return (int)id(time_of_use_4_raw).state & ~0b01000000;"
 
-  # --- Time of Use Slot 5 Controls (Register 278) ---
   - platform: template
     name: "Time of Use 5 Charge Enable"
     id: switch_time_point_5_charge_enable
@@ -532,7 +511,6 @@ switch:
                 id: time_of_use_5_raw
                 value: !lambda "return (int)id(time_of_use_5_raw).state & ~0b01000000;"
 
-  # --- Time of Use Slot 6 Controls (Register 279) ---
   - platform: template
     name: "Time of Use 6 Charge Enable"
     id: switch_time_point_6_charge_enable
@@ -647,9 +625,6 @@ switch:
       - switch.turn_off:
           id: switch_time_point_6_charge_enable
 
-  # --- Extra bits of 248 and 274-279 (read-modify-write through the same raw numbers) ---
-  # 248 bits 1-7 = weekdays (V119 p. 24); bit 8 = Mode 3. 274-279 bits 2-4 = GM/BU/CH
-  # (undocumented, see docs/FEATURES.md).
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
@@ -755,10 +730,6 @@ switch:
     entity_category: config
     icon: "mdi:cog-outline"
 
-  # ==========================================
-  # TIME OF USE 1 (Address 274)
-  # ==========================================
-
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
@@ -766,7 +737,7 @@ switch:
     id: switch_time_point_1_gm_mode
     register_type: holding
     address: 274
-    bitmask: 4  # Bit 2: GM Mode
+    bitmask: 4
     write_lambda: |-
       auto *raw = id(time_of_use_1_raw);
       ${bit_rmw_write}
@@ -779,7 +750,7 @@ switch:
     id: switch_time_point_1_bu_mode
     register_type: holding
     address: 274
-    bitmask: 8  # Bit 3: BU Mode
+    bitmask: 8
     write_lambda: |-
       auto *raw = id(time_of_use_1_raw);
       ${bit_rmw_write}
@@ -792,15 +763,11 @@ switch:
     id: switch_time_point_1_ch_mode
     register_type: holding
     address: 274
-    bitmask: 16 # Bit 4: CH Mode
+    bitmask: 16
     write_lambda: |-
       auto *raw = id(time_of_use_1_raw);
       ${bit_rmw_write}
     icon: "mdi:alpha-c-box"
-
-  # ==========================================
-  # TIME OF USE 2 (Address 275)
-  # ==========================================
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -809,7 +776,7 @@ switch:
     id: switch_time_point_2_gm_mode
     register_type: holding
     address: 275
-    bitmask: 4  # Bit 2: GM Mode
+    bitmask: 4
     write_lambda: |-
       auto *raw = id(time_of_use_2_raw);
       ${bit_rmw_write}
@@ -822,7 +789,7 @@ switch:
     id: switch_time_point_2_bu_mode
     register_type: holding
     address: 275
-    bitmask: 8  # Bit 3: BU Mode
+    bitmask: 8
     write_lambda: |-
       auto *raw = id(time_of_use_2_raw);
       ${bit_rmw_write}
@@ -835,16 +802,12 @@ switch:
     id: switch_time_point_2_ch_mode
     register_type: holding
     address: 275
-    bitmask: 16 # Bit 4: CH Mode
+    bitmask: 16
     write_lambda: |-
       auto *raw = id(time_of_use_2_raw);
       ${bit_rmw_write}
     icon: "mdi:alpha-c-box"
 
-
-  # ==========================================
-  # TIME OF USE 3 (Address 276)
-  # ==========================================
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -853,7 +816,7 @@ switch:
     id: switch_time_point_3_gm_mode
     register_type: holding
     address: 276
-    bitmask: 4  # Bit 2: GM Mode
+    bitmask: 4
     write_lambda: |-
       auto *raw = id(time_of_use_3_raw);
       ${bit_rmw_write}
@@ -866,7 +829,7 @@ switch:
     id: switch_time_point_3_bu_mode
     register_type: holding
     address: 276
-    bitmask: 8  # Bit 3: BU Mode
+    bitmask: 8
     write_lambda: |-
       auto *raw = id(time_of_use_3_raw);
       ${bit_rmw_write}
@@ -879,16 +842,12 @@ switch:
     id: switch_time_point_3_ch_mode
     register_type: holding
     address: 276
-    bitmask: 16 # Bit 4: CH Mode
+    bitmask: 16
     write_lambda: |-
       auto *raw = id(time_of_use_3_raw);
       ${bit_rmw_write}
     icon: "mdi:alpha-c-box"
 
-
-  # ==========================================
-  # TIME OF USE 4 (Address 277)
-  # ==========================================
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -897,7 +856,7 @@ switch:
     id: switch_time_point_4_gm_mode
     register_type: holding
     address: 277
-    bitmask: 4  # Bit 2: GM Mode
+    bitmask: 4
     write_lambda: |-
       auto *raw = id(time_of_use_4_raw);
       ${bit_rmw_write}
@@ -910,7 +869,7 @@ switch:
     id: switch_time_point_4_bu_mode
     register_type: holding
     address: 277
-    bitmask: 8  # Bit 3: BU Mode
+    bitmask: 8
     write_lambda: |-
       auto *raw = id(time_of_use_4_raw);
       ${bit_rmw_write}
@@ -923,16 +882,12 @@ switch:
     id: switch_time_point_4_ch_mode
     register_type: holding
     address: 277
-    bitmask: 16 # Bit 4: CH Mode
+    bitmask: 16
     write_lambda: |-
       auto *raw = id(time_of_use_4_raw);
       ${bit_rmw_write}
     icon: "mdi:alpha-c-box"
 
-
-  # ==========================================
-  # TIME OF USE 5 (Address 278)
-  # ==========================================
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -941,7 +896,7 @@ switch:
     id: switch_time_point_5_gm_mode
     register_type: holding
     address: 278
-    bitmask: 4  # Bit 2: GM Mode
+    bitmask: 4
     write_lambda: |-
       auto *raw = id(time_of_use_5_raw);
       ${bit_rmw_write}
@@ -954,7 +909,7 @@ switch:
     id: switch_time_point_5_bu_mode
     register_type: holding
     address: 278
-    bitmask: 8  # Bit 3: BU Mode
+    bitmask: 8
     write_lambda: |-
       auto *raw = id(time_of_use_5_raw);
       ${bit_rmw_write}
@@ -967,15 +922,11 @@ switch:
     id: switch_time_point_5_ch_mode
     register_type: holding
     address: 278
-    bitmask: 16 # Bit 4: CH Mode
+    bitmask: 16
     write_lambda: |-
       auto *raw = id(time_of_use_5_raw);
       ${bit_rmw_write}
     icon: "mdi:alpha-c-box"
-
-  # ==========================================
-  # TIME OF USE 6 (Address 279)
-  # ==========================================
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -984,7 +935,7 @@ switch:
     id: switch_time_point_6_gm_mode
     register_type: holding
     address: 279
-    bitmask: 4  # Bit 2: GM Mode
+    bitmask: 4
     write_lambda: |-
       auto *raw = id(time_of_use_6_raw);
       ${bit_rmw_write}
@@ -997,7 +948,7 @@ switch:
     id: switch_time_point_6_bu_mode
     register_type: holding
     address: 279
-    bitmask: 8  # Bit 3: BU Mode
+    bitmask: 8
     write_lambda: |-
       auto *raw = id(time_of_use_6_raw);
       ${bit_rmw_write}
@@ -1010,7 +961,7 @@ switch:
     id: switch_time_point_6_ch_mode
     register_type: holding
     address: 279
-    bitmask: 16 # Bit 4: CH Mode
+    bitmask: 16
     write_lambda: |-
       auto *raw = id(time_of_use_6_raw);
       ${bit_rmw_write}
@@ -1053,7 +1004,6 @@ switch:
           id: switch_time_point_6_gen_charge
 
 number:
-  # --- Time of Use Master & Weekday Enable Raw Word (Register 248) ---
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
@@ -1067,7 +1017,6 @@ number:
     step: 1
     internal: true
 
-  # --- Time of Use Raw Slot Control Words (Registers 274..279) ---
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
