@@ -10,6 +10,8 @@ Versions are the middle part of `Device MAIN Firmware Version` (register 15).
 | 514-516, 518, 520-522, 524, 526, 529, 534 | Battery, grid, load and PV energy | MAIN 1098 and newer | 1 kWh per unit | Scale chosen from register 15 | confirmed on 1098, 1100, 1122, 1134: [#74](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/74), [#118](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/118), [#133](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/133), [#156](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/156), [DeyeFirmware 11](https://github.com/Mights001/DeyeFirmware/issues/11) |
 | 527, 536, 537 | Total Consumption, generator energy | as above | Assumed to follow the other energy counters | Scale chosen from register 15 | reported |
 
+The energy entities stay unknown until register 15 has been read, because a wrong scale would corrupt the history of the counters.
+
 ## Open questions
 
 | Registers | Entity | Report | Missing |

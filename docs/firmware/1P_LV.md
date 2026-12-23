@@ -10,7 +10,7 @@
 | 167-172, 176-178 | Grid, External CT and Load power | Register 54 | 10 W per unit when it reads 10, otherwise 1 W | Scaled by register 54 | confirmed: [#123](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/123) |
 | 191 | Battery Current | Register 54 | 0.1 A per unit when it reads 10, otherwise 0.01 A | Scaled by register 54 | confirmed: [#127](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/127), [#167](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/167), [#158](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/158) |
 | 190 | Battery Power | None | 1 W per unit, although V119 lists it with the registers scaled by 54 | Not scaled | reported: [#127](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/127) |
-| 53 | Max Solar Power | Firmware, boundary unknown | Older: power limit in W. Newer: hardware bitfield, with the limit in register 340 | Always treated as a power limit | protocol only |
+| 53 | Max Solar Power | Firmware, boundary unknown | Older: power limit in W. Newer: hardware bitfield, with the limit in register 340 | Not handled: always writes register 53. Do not change it on newer firmware | protocol only |
 | 268-273 | Time of Use SoC, Gen SoC | Newer firmware, seen on MAIN 4389-1516 | High byte holds the generator SoC, low byte the battery SoC | Bytes handled separately | confirmed: [#141](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/141), [#157](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/157) |
 
 The scale of register 191 follows the model, not the firmware: SG02LP1 uses 0.1 A on protocol 2.1 and on 3.1 ([#127](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/127)).

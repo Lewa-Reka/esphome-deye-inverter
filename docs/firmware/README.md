@@ -6,7 +6,7 @@ Deye changes register scales and meanings between inverter models and firmware v
 - [3P LV](3P_LV.md): SG0XLP3
 - [3P HV](3P_HV.md): SG0XHP3
 
-The packages support old and new firmware and choose the scale on their own. You do not need to set a version.
+Where the "Package" column says a scale is chosen, it happens automatically and you do not need to set a version. Other differences are not handled yet; check the table before changing such a setting.
 
 ## Finding your version
 
