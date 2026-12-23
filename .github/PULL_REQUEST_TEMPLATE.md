@@ -1,12 +1,31 @@
-## Description
+## What and why
 
-<!-- Please describe the changes introduced in this pull request -->
+<!-- A few sentences. Link the issue. -->
 
-## Changes relate to
+## Family
 
-<!-- Please select what this PR relates to (select one or more): -->
-- [ ] Docs
-- [ ] Deye 3P LP
-- [ ] Deye 3P HV
-- [ ] Deye 1P LP
-- [ ] Other
+- [ ] 1P LV
+- [ ] 3P LV
+- [ ] 3P HV
+- [ ] Docs / other
+
+## Tested on
+
+<!-- Write "not tested on hardware" if that is the case. -->
+
+- Model:
+- MAIN / HMI firmware:
+
+## Register changes
+
+<!-- Only if a register, scale or bit changed. -->
+
+| Register | Raw value | Inverter screen | Home Assistant after the change |
+|---|---|---|---|
+| | | | |
+
+- [ ] `docs/firmware/` updated
+
+## Breaking changes
+
+<!-- Removed or renamed entities, values that will jump in history. Otherwise "none". -->
