@@ -12,6 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+substitutions:
+  func_scale_energy: |-
+    const float version = id(device_firmware_raw_15).state;
+    if (std::isnan(version)) return {};
+    return version >= 0x1098 ? x : x * 0.1f;
+
 sensor:
   - id: !extend battery_power
     filters:
@@ -46,6 +52,48 @@ sensor:
   - id: !extend battery_bms_discharging_voltage
     filters:
       multiply: 0.1
+  - id: !extend daily_battery_charge
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend daily_battery_discharge
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend total_battery_charge
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend total_battery_discharge
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend daily_energy_bought
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend daily_energy_sold
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend total_energy_bought
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend total_energy_sold
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend daily_load_consumption
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend total_consumption
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend daily_pv_production
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend total_pv_production
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend daily_generator_production
+    filters:
+      lambda: ${func_scale_energy}
+  - id: !extend total_generator_production
+    filters:
+      lambda: ${func_scale_energy}
 
 number:
   - id: !extend generator_peak_shaving_power
