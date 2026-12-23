@@ -22,7 +22,7 @@ esphome:
   min_version: "2026.11.0"
   project:
     name: "lewa-reka.deye-inverter"
-    version: "0.15.1"
+    version: "0.16.0"
   devices:
     - id: esp_board
       name: ${friendly_name} ESP Board
