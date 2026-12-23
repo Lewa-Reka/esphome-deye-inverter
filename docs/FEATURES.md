@@ -18,7 +18,7 @@ This project automatically integrates with Home Assistant through the ESPHome AP
 - **Solar Production**: Panel voltage, current, and power for each string
 - **Battery**: Voltage, current, state of charge, temperature, and charging status
 - **Grid**: Voltage, current, frequency, power, and energy counters
-- **Load**: Consumption data and UPS power information
+- **Load**: Consumption data and UPS power information. Power, daily and total losses include the inverter's own consumption and AC/DC conversion
 - **Inverter**: Temperature, status, and operating parameters
 
 ### Controls

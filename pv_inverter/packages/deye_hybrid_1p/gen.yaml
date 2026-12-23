@@ -33,7 +33,7 @@ sensor:
     id: total_generator_production
     register_type: holding
     address: 92
-    value_type: U_QWORD # 4 registers (92-95), raw bytes are decoded in the lambda
+    value_type: U_QWORD
     unit_of_measurement: "kWh"
     device_class: energy
     state_class: "total_increasing"
@@ -99,9 +99,6 @@ binary_sensor:
 
 
 text_sensor:
-  # =======================================================
-  # 1. Relay status (Bits 0-3)
-  # =======================================================
   - platform: modbus_controller
     modbus_controller_id: ${modbus_controller_id}
     name: "Generator Relay Status"
@@ -124,9 +121,6 @@ text_sensor:
       
       return std::string("Unknown Code: ") + to_string(state);
 
-  # =======================================================
-  # 2. SWITCH SIGNAL (Bits 4-7)
-  # =======================================================
   - platform: modbus_controller
     modbus_controller_id: ${modbus_controller_id}
     name: "Generator Switch Signal"
@@ -145,9 +139,6 @@ text_sensor:
       
       return std::string("Unknown Code: ") + to_string(state);
 
-  # =======================================================
-  # 3. GEN SIGNAL (Bits 8-11)
-  # =======================================================
   - platform: modbus_controller
     modbus_controller_id: ${modbus_controller_id}
     name: "Generator Power Signal"

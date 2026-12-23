@@ -13,9 +13,6 @@
 # limitations under the License.
 
 substitutions:
-  # Register 54 = "AC power ratio" (defined in grid.yaml). Only scale when it
-  # reads a known 10W/LSB value; pass raw watts through otherwise (covers 1,
-  # 0/unsupported and the not-yet-read NaN state).
   func_scale_ac_power: "return (id(ac_power_ratio).state == 10.0f) ? x * 10.0f : x;"
 
 sensor:
@@ -157,7 +154,7 @@ sensor:
     icon: "mdi:home-lightning-bolt"
 
   - platform: template
-    name: "Power Losses" # Includes consumption of the inverter device itself as well AC/DC conversion losses
+    name: "Power Losses"
     id: power_losses
     unit_of_measurement: "W"
     device_class: power
@@ -168,7 +165,7 @@ sensor:
     icon: "mdi:home-lightning-bolt"
 
   - platform: template
-    name: "Daily Losses" # Includes today's consumption of the inverter device itself as well AC/DC conversion losses
+    name: "Daily Losses"
     id: daily_losses
     unit_of_measurement: "kWh"
     device_class: energy
@@ -187,7 +184,7 @@ sensor:
     icon: "mdi:home-lightning-bolt"
 
   - platform: template
-    name: "Total Losses" # Includes total consumption of the inverter device itself as well AC/DC conversion losses
+    name: "Total Losses"
     id: total_losses
     unit_of_measurement: "kWh"
     device_class: energy
