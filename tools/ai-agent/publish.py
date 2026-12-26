@@ -1,48 +1,186 @@
 import json
 import re
+import sys
+import time
 from pathlib import Path
 
+import drafts
+import github
+import policy
+from drafts import load
+from github import MAINTAINER, NEEDS_MAINTAINER, OWNER, REPO
+
 JOB = Path("/job")
+SCHEMAS = Path(__file__).parent / "schemas.json"
 SECRET = re.compile(r"sk-ant-|gh[opsur]_[A-Za-z0-9]{20}|github_pat_|-----BEGIN|eyJ[A-Za-z0-9_-]{20}")
 MENTION = re.compile(r"(?<![\w`/])@([A-Za-z0-9][A-Za-z0-9-]*)")
 LINK = re.compile(r"https?://([^/\s)>\]]+)")
 HOSTS = {"github.com", "esphome.io", "www.home-assistant.io"}
+LIMIT = re.compile(r"(hit|reached) your .*limit|usage limit|rate limit", re.IGNORECASE)
 FOOTER = "\n\n---\n*I am Lewa Reka AI Agent, a bot run by the maintainer of this project. @Lewa-Reka reads along and has the last word.*"
+PERMISSIONS = {
+    "issue": {"issues": "write"},
+    "pull_request": {"issues": "write", "pull_requests": "write"},
+    "discussion": {"issues": "write", "discussions": "write"},
+}
+NOTHING = {"action": "nothing", "comment": "", "labels": [], "evidence": [], "topics": [], "doubt": ""}
+FAILED, CHANGED, BLOCKED, USED_UP = 1, 3, 4, 75
+
+
+class Stop(Exception):
+    def __init__(self, code, text):
+        super().__init__(text)
+        self.code = code
 
 
 def problems(comment, participants):
     found = []
     if SECRET.search(comment):
         found.append("looks like it contains a secret")
-    found += [f"mentions @{name}, who is not in the thread" for name in MENTION.findall(comment) if name not in participants]
+    if "<!--" in comment:
+        found.append("contains hidden text")
+    found += [f"mentions @{name}, who is not in the thread" for name in MENTION.findall(comment) if name not in {*participants, MAINTAINER}]
     found += [f"links to {host}" for host in LINK.findall(comment) if host not in HOSTS]
     return found
 
 
-def result(name):
-    reply = json.loads((JOB / f"{name}.json").read_text())
-    if reply.get("is_error") or "structured_output" not in reply:
-        raise SystemExit(f"{name} failed: {str(reply.get('result') or reply.get('subtype'))[:300]}")
-    return reply["structured_output"], reply
+def fits(value, schema):
+    if "enum" in schema:
+        return value in schema["enum"]
+    if schema["type"] == "object":
+        return isinstance(value, dict) and set(value) == set(schema["required"]) and all(fits(value[k], schema["properties"][k]) for k in value)
+    if schema["type"] == "array":
+        return isinstance(value, list) and len(value) <= schema.get("maxItems", 1000) and all(fits(item, schema["items"]) for item in value)
+    if schema["type"] == "string" and isinstance(value, str) and len(value) > schema.get("maxLength", 10_000):
+        return False
+    return type(value) is {"string": str, "integer": int, "boolean": bool}[schema["type"]]
 
 
-def main():
-    thread = json.loads((JOB / "thread.json").read_text())
-    triage, _ = result("triage")
+def complete(skill, output):
+    return skill != "answer" or bool(output["comment"].strip()) == (output["action"] != "nothing")
+
+
+def store(number, skill, model):
+    try:
+        reply = json.loads((JOB / f"{skill}.json").read_text())
+    except (OSError, json.JSONDecodeError):
+        reply = {"is_error": True, "result": "the session left no result"}
+    output = reply.get("structured_output")
+    good = not reply.get("is_error") and output is not None and fits(output, json.loads(SCHEMAS.read_text())[skill]) and complete(skill, output)
+    print(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": "session", "number": int(number), "skill": skill, "model": model,
+                      "turns": reply.get("num_turns"), "usd": reply.get("total_cost_usd"), "ok": good}))
+    if not good:
+        text = str(reply.get("result") or reply.get("subtype") or "the result does not fit the schema")[:300]
+        raise Stop(USED_UP if LIMIT.search(text) else FAILED, f"{skill}: {text}")
+    drafts.keep(number, skill, output)
+    if skill == "triage":
+        print("reply" if output["needs_reply"] else "quiet", output["difficulty"])
+
+
+def draft(number):
+    return load(number, "answer") if (drafts.folder(number) / "answer.json").exists() else NOTHING
+
+
+def show(number):
+    thread, triage, answer = load(number, "thread"), load(number, "triage"), draft(number)
     print(f"\n=== #{thread['number']} {thread['title']}\n{thread['url']}")
     print(f"triage: {triage['type']}, {triage['family']}, {triage['difficulty']}. {triage['reason']}")
-    if not (JOB / "answer.json").exists():
-        return
-    answer, session = result("answer")
-    print(f"action: {answer['action']}   labels: {', '.join(answer['labels']) or 'none'}   turns: {session['num_turns']}")
+    print(f"action: {answer['action']}   labels: {', '.join(answer['labels']) or 'none'}")
     if answer["comment"]:
         print(f"\n{answer['comment']}{FOOTER}\n")
         for problem in problems(answer["comment"], {m["author"] for m in thread["messages"]}):
             print(f"BLOCKED: the comment {problem}")
-    print("evidence:", *answer["evidence"], sep="\n  - ")
+    if answer["evidence"]:
+        print("evidence:", *answer["evidence"], sep="\n  - ")
     if answer["doubt"]:
         print(f"doubt: {answer['doubt']}")
 
 
+def route(answer, thread):
+    return policy.decide(answer, thread, problems(answer["comment"], {m["author"] for m in thread["messages"]}))
+
+
+def decide(number):
+    verdict, reasons = route(draft(number), load(number, "thread"))
+    print(verdict)
+    print("; ".join(reasons))
+
+
+def label_ids(token, names):
+    query = f'{{repository(owner:"{OWNER}",name:"{REPO}"){{labels(first:100){{nodes{{id name}}}}}}}}'
+    known = {label["name"]: label["id"] for label in github.graphql(token, query)["repository"]["labels"]["nodes"]}
+    if NEEDS_MAINTAINER in names and NEEDS_MAINTAINER not in known:
+        made = github.request(f"/repos/{OWNER}/{REPO}/labels", token, {"name": NEEDS_MAINTAINER, "color": "fbca04", "description": "Waits for a decision of the maintainer"})
+        known[NEEDS_MAINTAINER] = made["node_id"]
+    return [known[name] for name in names if name in known]
+
+
+def comment(token, thread, handled, body):
+    if thread["kind"] == "discussion":
+        query = "mutation($id:ID!,$body:String!,$top:ID){addDiscussionComment(input:{discussionId:$id,body:$body,replyToId:$top}){comment{url}}}"
+        return github.graphql(token, query, id=thread["id"], body=body, top=handled["top"])["addDiscussionComment"]["comment"]["url"]
+    query = "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){commentEdge{node{url}}}}"
+    return github.graphql(token, query, id=thread["id"], body=body)["addComment"]["commentEdge"]["node"]["url"]
+
+
+def publish(number, text):
+    stored, answer = load(number, "thread"), draft(number)
+    text = text.strip()
+    token = github.app_token(PERMISSIONS[stored["kind"]])
+    now = github.one_thread(token, stored["kind"], number)
+    handled = github.last_human(stored)
+    if handled is None:
+        raise Stop(BLOCKED, "blocked: nobody but bots wrote in this thread")
+    if now["closed"]:
+        raise Stop(CHANGED, "changed: the thread was closed")
+    if drafts.fingerprint(now) != drafts.fingerprint(stored):
+        raise Stop(CHANGED, "changed: the title or a message is not the same as when the draft was made")
+    marker = f"<!-- lewa-reka-ai-agent:{handled['id']} -->"
+    done = any(m["bot"] and marker in m["body"] for m in now["messages"])
+    if text and not done:
+        if found := problems(text, {m["author"] for m in now["messages"]}):
+            raise Stop(BLOCKED, "blocked: the comment " + "; ".join(found))
+        print("published", comment(token, stored, handled, f"{text}{FOOTER}\n{marker}"))
+    elif done:
+        print("already done: this message has an answer")
+    asks = answer["action"] == "ask_maintainer"
+    allowed = json.loads(SCHEMAS.read_text())["answer"]["properties"]["labels"]["items"]["enum"]
+    names = [name for name in answer["labels"] if name in allowed] + [NEEDS_MAINTAINER] * asks
+    if ids := label_ids(token, names) if names else []:
+        github.graphql(token, "mutation($id:ID!,$labels:[ID!]!){addLabelsToLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}", id=stored["id"], labels=ids)
+    if not asks and NEEDS_MAINTAINER in now["labels"] and github.maintainer_answered(stored):
+        ids = label_ids(token, [NEEDS_MAINTAINER])
+        github.graphql(token, "mutation($id:ID!,$labels:[ID!]!){removeLabelsFromLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}", id=stored["id"], labels=ids)
+    github.graphql(token, "mutation($id:ID!){addReaction(input:{subjectId:$id,content:EYES}){clientMutationId}}", id=handled["id"])
+    print("handled")
+
+
+def main():
+    command, number, *rest = sys.argv[1:]
+    try:
+        if command == "store":
+            store(number, *rest)
+        elif command == "show":
+            show(number)
+        elif command == "decide":
+            decide(number)
+        elif command == "text":
+            print(draft(number)["comment"])
+        elif command == "proposed":
+            print("yes" if draft(number)["action"] == "propose_fix" else "no")
+        elif command == "ready":
+            print("yes" if (drafts.folder(number) / "results.json").exists() and not drafts.staged(number).exists() else "no")
+        elif command in ("check", "entities", "judge", "preview", "pull"):
+            import pull
+
+            {"check": pull.check, "entities": lambda n: pull.declared(n, pull.results_in(sys.stdin)), "judge": lambda n: pull.judge(n, sys.stdin), "preview": pull.preview, "pull": pull.open_pull}[command](number)
+        elif command == "publish":
+            publish(number, sys.stdin.read())
+    except Stop as stop:
+        print(stop, file=sys.stderr)
+        raise SystemExit(stop.code) from None
+
+
 if __name__ == "__main__":
+    sys.modules["publish"] = sys.modules["__main__"]
     main()

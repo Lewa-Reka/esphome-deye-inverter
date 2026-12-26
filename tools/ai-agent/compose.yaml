@@ -29,7 +29,7 @@ services:
       dockerfile: tools/ai-agent/Dockerfile
     command: ["python", "/opt/ai-agent/collect.py"]
     networks: [outside]
-    environment: [AGENT_APP_ID]
+    environment: [AGENT_APP_ID, NOTE]
     secrets: [app_key]
     volumes: ["state:/state", "job:/job"]
 
@@ -39,6 +39,7 @@ services:
     networks: [inside]
     depends_on: [proxy]
     environment:
+      AGENT_JOB: ${AGENT_JOB:-/job}
       HTTPS_PROXY: http://proxy:8888
       HTTP_PROXY: http://proxy:8888
     secrets: [claude_token]
@@ -51,11 +52,32 @@ services:
     working_dir: /src
     volumes: ["${AGENT_TREE:-/nonexistent}/pv_inverter:/src/pv_inverter:ro", "${AGENT_TREE:-/nonexistent}/tests:/src/tests:ro"]
 
+  verify:
+    <<: *base
+    command: ["python", "/opt/ai-agent/verify.py"]
+    network_mode: none
+    working_dir: /src
+    volumes: ["state:/state:ro"]
+
+  store:
+    <<: *base
+    command: ["python", "/opt/ai-agent/publish.py"]
+    network_mode: none
+    volumes: ["state:/state", "job:/job:ro"]
+
   show:
     <<: *base
     command: ["python", "/opt/ai-agent/publish.py"]
     network_mode: none
-    volumes: ["job:/job:ro"]
+    volumes: ["state:/state:ro"]
+
+  publish:
+    <<: *base
+    command: ["python", "/opt/ai-agent/publish.py"]
+    networks: [outside]
+    environment: [AGENT_APP_ID]
+    secrets: [app_key]
+    volumes: ["state:/state:ro"]
 
   proxy:
     <<: *base
