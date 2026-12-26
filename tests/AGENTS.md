@@ -14,7 +14,9 @@ Run: `uvx --with pytest --from esphome python -m pytest tests`. Needs `g++`. Add
 ## What the build changes
 
 - No `board_diagnostic.yaml`, because it needs WiFi.
-- Modbus polling and template entities refresh every second, and safe mode starts after 3 s, so that tests are short. Timing and bus load are therefore not covered.
+- Template entities refresh every second instead of every minute, grid settings every 5 s instead of 60 s, and safe mode starts after 3 s. The inverter itself is polled every 5 s, as shipped.
+- One full read takes about 4 s, so `settle()` waits for 6 quiet seconds. Do not shorten it.
+- A lock per family lets several runs share one computer; they wait for each other.
 - Out-of-range access to strings and containers stops the program (`_GLIBCXX_ASSERTIONS`), and `char` is unsigned as on the ESP32.
 
 ## Rules

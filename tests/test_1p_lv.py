@@ -69,4 +69,4 @@ def test_shared_register_is_not_written_before_it_was_read(run):
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="#169")
 def test_total_energy_bought_accepts_a_first_reading_above_1000_kwh(run):
     firmware, _ = run("1p_lv", {78: 18216, 80: 0})
-    firmware.wait_for("Total Energy Bought", 1821.6, timeout=8)
+    firmware.wait_for("Total Energy Bought", 1821.6, timeout=12)

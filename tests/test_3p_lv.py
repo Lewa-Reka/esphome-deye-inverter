@@ -31,7 +31,7 @@ def test_safe_mode_stays_off_when_home_assistant_returns(run):
     firmware.wait_for("Maximum Battery Charge Current")
     firmware.disconnect()
     firmware.connect()
-    firmware.settle(5)
+    firmware.settle()
     assert inverter.writes == []
 
 
@@ -57,7 +57,7 @@ def test_values_return_after_communication_was_lost(run):
     firmware.wait_for("Battery", 50)
     inverter.broken_crc = True
     inverter.registers[588] = 60
-    firmware.settle(3)
+    firmware.settle()
     assert firmware.states["Battery"] == 50
     inverter.broken_crc = False
     firmware.wait_for("Battery", 60)

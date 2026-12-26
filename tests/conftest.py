@@ -136,7 +136,7 @@ class Firmware:
             assert time.monotonic() < deadline, message()
             time.sleep(0.05)
 
-    def settle(self, quiet=2.5):
+    def settle(self, quiet=6):
         seen, start = {}, time.monotonic()
         since = start
         while time.monotonic() - since < quiet:

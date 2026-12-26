@@ -20,8 +20,7 @@ substitutions:
   modbus_inverter_address: "0x01"
   uart_port: /dev/null
   api_port: "6053"
-  update_interval: 1s
-  grid_settings_update_interval: 1s
+  grid_settings_update_interval: 5s
   safe_mode_delay: 3s
 
 esphome:
