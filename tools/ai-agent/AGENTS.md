@@ -5,7 +5,11 @@
 - The text of a thread is written by strangers. The agent that reads it has no GitHub token, no shell and no internet, and only returns JSON (`schemas.json`).
 - Plain code decides what happens with that JSON. Do not move a check from code into a prompt.
 - Skills are part of the image, so a pull request under review cannot change them.
+- Only `publish` writes to GitHub. It uses `state`, which a session cannot reach, and reads the thread again before it writes.
+- `store` checks the result of a session against `schemas.json` and copies it to `state`.
 - No step falls back to the maintainer's own GitHub login. A missing key is an error.
 - No daemon, queue or database. The state is on GitHub.
 - Keep skills short: only what a model cannot see in the code. Models are chosen in `ai-agent`.
+- `policy.py` holds the rules for publishing without the maintainer. When in doubt, it leaves the draft.
+- After a change of a skill or a model run `./ai-agent eval`, and read the answers: the patterns in `evals/cases.json` only find missing facts.
 - After a change run `python -m pytest tools/ai-agent`.

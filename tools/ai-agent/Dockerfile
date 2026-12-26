@@ -7,5 +7,8 @@ COPY --chown=agent pv_inverter /src/pv_inverter
 COPY --chown=agent tests /src/tests
 RUN cd /src && python -m pytest -q -p no:cacheprovider tests/test_snapshot.py && rm -rf /src/pv_inverter /src/tests
 ENV DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
+USER agent
 WORKDIR /job
 COPY tools/ai-agent /opt/ai-agent
