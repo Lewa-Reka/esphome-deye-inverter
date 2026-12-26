@@ -23,6 +23,7 @@ logs="$root/.agent"
 used_up=75
 wants_fix=76
 busy=77
+wants_revision=78
 export AGENT_HOME="${AGENT_HOME:-$HOME/.config/lewa-reka-ai-agent}" AGENT_TREE="$root"
 compose() { docker compose -f "$root/tools/ai-agent/compose.yaml" --progress quiet "$@"; }
 run() { compose run --rm -T "$@" </dev/null; }
@@ -62,6 +63,7 @@ draft() {
     echo "#$number: reading and drafting" >&2
     found="$(run collect python /opt/ai-agent/collect.py "$number")" || return 1
     [[ "$found" == fix ]] && return "$wants_fix"
+    [[ "$found" == revise ]] && return "$wants_revision"
     found="$(session "$number" triage haiku 6)" || return $?
     read -r verdict _ <<<"$found"
     [[ "$verdict" == reply ]] || return 0
@@ -88,22 +90,23 @@ verify() {
 }
 
 attempt() {
-    local number="$1" model="$2" code=0 families
+    local number="$1" skill="$2" model="$3" code=0 families
     echo "#$number: $model writes the change" >&2
-    session "$number" implement "$model" 80 || code=$?
+    session "$number" "$skill" "$model" 80 || code=$?
     [[ "$code" -eq "$used_up" ]] && return "$code"
     [[ "$code" -eq 0 ]] || { echo "The session gave no valid result. Finish the change and return every field." >"$logs/note.md"; return 1; }
     families="$(run store python /opt/ai-agent/publish.py check "$number" 2>"$logs/note.md")" || return 1
+    [[ "$families" == same ]] && return 0
     echo "#$number: testing ${families:-the configuration}" >&2
     verify "$number" $families 2>"$logs/note.md" >/dev/null
 }
 
 write_change() {
-    local number="$1" model code
-    shift
+    local number="$1" skill="$2" model code
+    shift 2
     for model in "$@"; do
         code=0
-        attempt "$number" "$model" || code=$?
+        attempt "$number" "$skill" "$model" || code=$?
         [[ "$code" -eq 0 ]] && return 0
         [[ "$code" -eq "$used_up" ]] && { echo "The Claude limit is used up." >&2; return "$code"; }
         head -n 12 "$logs/note.md" >&2
@@ -128,7 +131,7 @@ fix() {
     local number="$1" ask="$2" choice note edited=false
     if [[ "$(run show python /opt/ai-agent/publish.py ready "$number")" != yes ]]; then
         run collect python /opt/ai-agent/collect.py "$number" >/dev/null || return 1
-        write_change "$number" sonnet sonnet opus || { decided "$number" failed false false change; return 1; }
+        write_change "$number" implement sonnet sonnet opus || { decided "$number" failed false false change; return 1; }
     fi
     while true; do
         run show python /opt/ai-agent/publish.py preview "$number" | tee "$logs/drafts/$number-pull-$(date +%Y%m%d-%H%M%S).md"
@@ -143,7 +146,7 @@ fix() {
                 read -r -p "Note for the agent: " note
                 NOTE="$note" run collect python /opt/ai-agent/collect.py "$number" change >/dev/null || return 1
                 edited=true
-                write_change "$number" opus opus || { decided "$number" failed true false change; return 1; }
+                write_change "$number" implement opus opus || { decided "$number" failed true false change; return 1; }
                 ;;
             s)
                 decided "$number" skipped "$edited" false change
@@ -151,6 +154,18 @@ fix() {
                 ;;
         esac
     done
+}
+
+revise() {
+    local number="$1" ask="$2" choice
+    write_change "$number" revise sonnet sonnet opus || { decided "$number" failed false false revision; return 1; }
+    run show python /opt/ai-agent/publish.py preview "$number" | tee "$logs/drafts/$number-revision-$(date +%Y%m%d-%H%M%S).md"
+    if [[ "$ask" == yes ]]; then
+        read -r -p "#$number  [p]ublish  [s]kip: " choice || choice=s
+        [[ "$choice" == p ]] || { decided "$number" skipped false false revision; return 0; }
+    fi
+    run publish python /opt/ai-agent/publish.py update "$number" || { decided "$number" failed false false revision; return 1; }
+    decided "$number" revised false "$([[ "$ask" == yes ]] && echo false || echo true)" revision
 }
 
 decided() {
@@ -275,6 +290,8 @@ work() {
             break
         fi
         case "$code:$mode" in
+            "$wants_revision:show") echo "#$number: remarks wait there" ;;
+            "$wants_revision:"*) revise "$number" "$([[ "$mode" == ask ]] && echo yes || echo no)" || echo "#$number was not finished" >&2 ;;
             "$wants_fix:show") echo "#$number: you asked for a fix there" ;;
             "$wants_fix:"*) fix "$number" "$([[ "$mode" == ask ]] && echo yes || echo no)" || true ;;
             0:show) show "$number" ;;

@@ -78,7 +78,7 @@
   "implement": {
     "type": "object",
     "additionalProperties": false,
-    "required": ["title", "summary", "families", "tested_on", "breaking", "register_changes", "expected_entity_changes", "evidence", "doubt"],
+    "required": ["title", "summary", "families", "closes", "tested_on", "breaking", "register_changes", "expected_entity_changes", "evidence", "doubt"],
     "properties": {
       "title": {
         "type": "string",
@@ -94,6 +94,88 @@
           "enum": ["1P_LV", "3P_LV", "3P_HV"]
         },
         "maxItems": 3
+      },
+      "closes": {
+        "type": "boolean"
+      },
+      "tested_on": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "breaking": {
+        "type": "string",
+        "maxLength": 800
+      },
+      "register_changes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 40
+      },
+      "expected_entity_changes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 200
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 40
+      },
+      "doubt": {
+        "type": "string",
+        "maxLength": 800
+      }
+    }
+  },
+  "revise": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["replies", "title", "summary", "families", "closes", "tested_on", "breaking", "register_changes", "expected_entity_changes", "evidence", "doubt"],
+    "properties": {
+      "replies": {
+        "type": "array",
+        "maxItems": 60,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["number", "verdict", "text"],
+          "properties": {
+            "number": {
+              "type": "integer"
+            },
+            "verdict": {
+              "enum": ["fixed", "declined", "ask"]
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 1500
+            }
+          }
+        }
+      },
+      "title": {
+        "type": "string",
+        "maxLength": 100
+      },
+      "summary": {
+        "type": "string",
+        "maxLength": 2000
+      },
+      "families": {
+        "type": "array",
+        "items": {
+          "enum": ["1P_LV", "3P_LV", "3P_HV"]
+        },
+        "maxItems": 3
+      },
+      "closes": {
+        "type": "boolean"
       },
       "tested_on": {
         "type": "string",

@@ -39,9 +39,14 @@ def agent_comment(body="hello", **more):
     return node("lewa-reka-ai-agent", f"{body}\n{MARK}", kind="Bot", **more)
 
 
-def build(first, *comments, kind="issue", labels=(), closed=False):
+def remark(*messages, name="R1", resolved=False):
+    return {"id": name, "isResolved": resolved, "path": "a.yaml", "line": 3, "comments": {"nodes": [m | {"reactionGroups": None} for m in messages]}}
+
+
+def build(first, *comments, kind="issue", labels=(), closed=False, branch="feature", reviews=(), commits=1, head="HEAD"):
     top = first | {"id": "T", "number": 7, "title": "t", "url": "u", "updatedAt": "2026-01-04", "closed": closed,
-                   "labels": {"nodes": [{"name": name} for name in labels]}, "comments": {"nodes": list(comments)}}
+                   "labels": {"nodes": [{"name": name} for name in labels]}, "comments": {"nodes": list(comments)},
+                   "headRefName": branch, "headRefOid": head, "commits": {"totalCount": commits}, "reviewThreads": {"nodes": list(reviews)}}
     return github.thread(kind, top)
 
 
@@ -512,7 +517,7 @@ def test_the_families_follow_the_paths(paths, expected):
 
 
 NO_DIFF = {"removed": [], "added": [], "renamed": {}, "changed": {}, "settings": {}, "writes_changed": [], "new_clashes": {}}
-CHANGE = {"title": "fix(1P): accept a first reading", "summary": "s", "families": ["1P_LV"], "tested_on": "", "breaking": "", "register_changes": [],
+CHANGE = {"title": "fix(1P): accept a first reading", "summary": "s", "families": ["1P_LV"], "closes": True, "tested_on": "", "breaking": "", "register_changes": [],
           "expected_entity_changes": ["sensor: A"], "evidence": [], "doubt": ""}
 
 
@@ -525,6 +530,7 @@ def judged(tmp_path, monkeypatch):
     def go(change="pass", main="fail", changed="sensor: A", family="1p_lv", report=CHANGE, diff=True):
         (folder / "patch.json").write_text(json.dumps({"pv_inverter/packages/deye_hybrid_1p/grid.yaml": ""}))
         (folder / "implement.json").write_text(json.dumps(report))
+        (folder / "thread.json").write_text(json.dumps(build(node())))
         found = {"1P LV": NO_DIFF | {"changed": {changed: {"lambda": ["a", "b"]}}}}
         runs = [{"side": "entities", "family": "all", "diff": found if diff else None, "tail": "not valid"},
                 {"side": "change", "family": family, "outcomes": {"t::new": change, "t::old": "pass"}, "tail": "why"},
@@ -537,7 +543,7 @@ def judged(tmp_path, monkeypatch):
 
 def test_a_good_change_is_accepted(judged):
     assert judged()["proof"] == ["t::new"]
-    assert "- `new`" in pull.body("7") and "Refs #7" in pull.body("7") and "Not tested on hardware" in pull.body("7") and "Fixes" not in pull.body("7")
+    assert "- `new`" in pull.body("7") and "\nFixes #7\n" in pull.body("7") and "Not tested on hardware" in pull.body("7")
 
 
 @pytest.mark.parametrize(
@@ -587,7 +593,7 @@ def test_a_pull_request_is_opened_from_the_accepted_files(hub, capsys):
     assert commit["expectedHeadOid"] == "base" and commit["branch"]["branchName"] == "agent/7-accept-a-first-reading"
     assert [a["path"] for a in commit["fileChanges"]["additions"]] == ["pv_inverter/packages/deye_hybrid_1p/grid.yaml"]
     opened = next(c[2] for c in calls if c[:2] == ("POST", "/pulls"))
-    assert opened["base"] == "main" and "Refs #7" in opened["body"] and "Lewa Reka AI Agent" in opened["body"]
+    assert opened["base"] == "main" and "Fixes #7" in opened["body"] and "Lewa Reka AI Agent" in opened["body"]
 
 
 def test_an_open_pull_request_is_not_opened_twice(hub):
@@ -602,6 +608,126 @@ def test_an_unfinished_branch_starts_again_from_the_base(hub):
     assert ("PATCH", "/git/refs/heads/agent/7-accept-a-first-reading", {"sha": "base", "force": True}) in calls
 
 
+@pytest.mark.parametrize(("closes", "kind", "expected"), [(True, "issue", "Fixes #7"), (False, "issue", "Refs #7"), (True, "discussion", "Refs #7")])
+def test_only_a_solved_issue_is_closed_by_the_merge(judged, tmp_path, closes, kind, expected):
+    judged(report=CHANGE | {"closes": closes})
+    (tmp_path / "7/thread.json").write_text(json.dumps(build(node(), kind=kind)))
+    assert pull.link("7") == expected
+
+
+SOURCERY = node("sourcery-ai", "wrong", kind="Bot")
+
+
+def mine(*reviews, comments=(), **more):
+    return build(node("lewa-reka-ai-agent", "Text\n\nRefs #169\n\nMore", kind="Bot"), *comments, kind="pull_request", branch="agent/169-x", reviews=reviews, **more)
+
+
+@pytest.mark.parametrize(
+    ("found", "expected"),
+    [
+        (mine(), "nobody"),
+        (mine(remark(SOURCERY)), "agent"),
+        (mine(remark(SOURCERY, resolved=True)), "nobody"),
+        (mine(remark(SOURCERY, agent_comment())), "nobody"),
+        (mine(remark(SOURCERY, agent_comment(), node("Lewa-Reka", "do it"))), "agent"),
+        (mine(comments=[node("Lewa-Reka", "please change")]), "agent"),
+        (mine(remark(SOURCERY), commits=4), "maintainer"),
+        (mine(remark(SOURCERY), labels=["needs-maintainer"]), "maintainer"),
+        (mine(remark(SOURCERY, agent_comment(), node("Lewa-Reka", "option 1")), labels=["needs-maintainer"]), "agent"),
+        (build(node("mallory"), kind="pull_request", branch="agent/169-x", reviews=[remark(SOURCERY)]), "agent"),
+    ],
+)
+def test_who_answers_remarks(found, expected):
+    assert github.waits_for(found) == expected
+
+
+def test_only_pull_requests_of_the_agent_are_revised():
+    assert github.is_mine(mine())
+    assert not github.is_mine(build(node("mallory"), kind="pull_request", branch="agent/169-x"))
+    assert not github.is_mine(build(node("lewa-reka-ai-agent", kind="Bot"), kind="pull_request", branch="main"))
+
+
+@pytest.fixture
+def revised(tree, tmp_path, monkeypatch):
+    calls, clone = [], patch.CLONE
+    git = lambda *args: subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout.strip()
+    base = git("rev-parse", "HEAD")
+    (clone / "docs/a.md").write_bytes(b"from the pull request\n")
+    (tree / "docs/a.md").write_bytes(b"from the pull request\n")
+    git("commit", "-qam", "change")
+    head = git("rev-parse", "HEAD")
+    monkeypatch.setattr(drafts, "STATE", tmp_path / "state")
+    monkeypatch.setattr(pull, "JOB", tmp_path / "job")
+
+    def go(*replies, now=None, comments=()):
+        found = mine(remark(SOURCERY), remark(SOURCERY, name="R2"), comments=comments, head=head)
+        items = [{key: item[key] for key in ("type", "id", "last", "where")} for item in github.remarks(found)]
+        drafts.begin(found, base, review={"head": head, "branch": "agent/169-x", "issue": 169, "kind": "issue", "items": items})
+        drafts.keep(7, "revise", CHANGE | {"title": "docs: say it better", "replies": [dict(zip(("number", "verdict", "text"), r)) for r in replies]})
+        monkeypatch.setattr(github, "app_token", lambda permissions: "token")
+        monkeypatch.setattr(github, "one_thread", lambda *a: now or found)
+        monkeypatch.setattr(github, "request", lambda path, token, data=None, method=None: calls.append(("REST", path, data)))
+        names = ("createCommit", "ThreadReply", "resolveReviewThread", "addComment", "addReaction", "addLabels", "removeLabels", "labels(first")
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        return calls
+
+    go.head = head
+    return go
+
+
+def test_a_correction_is_pushed_and_every_remark_gets_its_answer(revised, tree, capsys):
+    calls = revised((1, "fixed", "Done."), (2, "declined", "Line 3 already checks it."))
+    (tree / "docs/a.md").write_bytes(b"better\n")
+    pull.check("7")
+    assert capsys.readouterr().out == "\n"
+    pull.update_pull("7")
+    commit = next(v["input"] for name, v in (c for c in calls if len(c) == 2) if name == "createCommit")
+    assert commit["expectedHeadOid"] == revised.head and [a["path"] for a in commit["fileChanges"]["additions"]] == ["docs/a.md"]
+    assert [(v["id"], "Done." in v["body"]) for name, v in (c for c in calls if len(c) == 2) if name == "ThreadReply"] == [("R1", True), ("R2", False)]
+    assert [v["id"] for name, v in (c for c in calls if len(c) == 2) if name == "resolveReviewThread"] == ["R1"]
+
+
+def test_only_declined_remarks_need_no_commit_but_the_issue_link_is_corrected(revised, capsys):
+    calls = revised((1, "declined", "No."), (2, "declined", "No."))
+    pull.check("7")
+    assert capsys.readouterr().out == "same\n"
+    pull.update_pull("7")
+    assert "createCommit" not in [c[0] for c in calls]
+    assert next(c[2]["body"] for c in calls if c[0] == "REST") == "Text\n\nFixes #169\n\nMore"
+
+
+@pytest.mark.parametrize(
+    ("replies", "text"),
+    [([(1, "fixed", "Done."), (2, "declined", "No.")], "no file differs"), ([(1, "declined", "No.")], "exactly once"), ([(1, "declined", "No."), (1, "declined", "No.")], "exactly once")],
+)
+def test_false_or_missing_answers_go_back(revised, replies, text):
+    revised(*replies)
+    with pytest.raises(publish.Stop, match=text):
+        pull.check("7")
+
+
+def test_new_commits_stop_the_update(revised):
+    calls = revised((1, "declined", "No."), (2, "declined", "No."), now=mine(head="other"))
+    pull.check("7")
+    with pytest.raises(publish.Stop):
+        pull.update_pull("7")
+    assert calls == []
+
+
+def test_a_file_that_goes_back_to_main_is_restored(revised, tree):
+    revised((1, "fixed", "Done."), (2, "declined", "No."))
+    base = (drafts.folder(7) / "commit").read_text()
+    additions, deletions = patch.difference(base, revised.head, {})
+    assert base64.b64decode(additions["docs/a.md"]) == b"text\n" and deletions == []
+
+
+def test_a_comment_of_the_maintainer_is_answered_too(revised):
+    calls = revised((1, "declined", "No."), (2, "declined", "No."), (3, "ask", "A or B?"), comments=[node("Lewa-Reka", "why?")])
+    pull.check("7")
+    pull.update_pull("7")
+    assert {"addComment", "addReaction", "addLabels"} <= {c[0] for c in calls}
+
+
 def test_a_bad_text_opens_nothing(hub):
     calls = hub(report=CHANGE | {"summary": "see https://evil.example"})
     with pytest.raises(publish.Stop):
@@ -613,6 +739,8 @@ STUB = """#!/bin/bash
 echo "$*" >>"$LOG"
 case "$*" in
     *"collect.py 76"*) echo fix ;;
+    *"collect.py 77"*) echo revise ;;
+    *"publish.py update"*) echo "UPDATED" >>"$LOG" ;;
     *"publish.py ready"*) echo "${READY:-no}" ;;
     *"publish.py check"*) echo 1p_lv ;;
     *"publish.py judge"*) cat >/dev/null; count=$(grep -c "publish.py judge" "$LOG"); [[ "$count" -gt "${BAD:-0}" ]] || { echo "Tests fail" >&2; exit 1; } ;;
@@ -793,3 +921,13 @@ def test_the_maintainers_comment_starts_a_fix(start):
     assert "agent.sh implement" in log and "OPENED" not in log
     _, log, _ = start("--dry-run", "76")
     assert "agent.sh implement" not in log
+
+
+def test_remarks_on_an_own_pull_request_are_worked_in(start):
+    _, log, decisions = start("77")
+    assert "agent.sh revise sonnet" in log and "agent.sh triage" not in log and log.index("verify.py 77 change") < log.index("UPDATED")
+    assert (decisions[0]["kind"], decisions[0]["outcome"]) == ("revision", "revised")
+    _, log, _ = start("--dry-run", "77")
+    assert "agent.sh" not in log and "UPDATED" not in log
+    _, log, _ = start("--ask", "77", answers="s\n")
+    assert "agent.sh revise" in log and "UPDATED" not in log

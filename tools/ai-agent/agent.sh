@@ -12,7 +12,7 @@ job="${AGENT_JOB:-/job}"
 cd "$job/repo"
 tools="Read,Grep,Glob"
 allow="[]"
-if [[ "$skill" == implement ]]; then
+if [[ "$skill" == implement || "$skill" == revise ]]; then
     tools="$tools,Edit,Write"
     allow="$(printf '["Edit(/%s/repo/pv_inverter/**)","Edit(/%s/repo/pv-inverter*.yaml)","Edit(/%s/repo/docs/**)","Edit(/%s/repo/tests/**)"]' "$job" "$job" "$job" "$job")"
 fi

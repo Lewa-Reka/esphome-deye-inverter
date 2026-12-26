@@ -8,7 +8,7 @@ import github
 import patch
 from drafts import folder, load, save
 from github import NEEDS_MAINTAINER, OWNER, REPO
-from publish import BLOCKED, FAILED, FOOTER, JOB, Stop, label_ids, problems
+from publish import BLOCKED, CHANGED, FAILED, FOOTER, JOB, Stop, label_ids, problems
 
 TITLE = re.compile(r"(fix|feat|docs)(\((1P|3P|3P LV|3P HV)\))?: [^\n]{5,80}")
 BOXES = {"1P LV": "1P_LV", "3P LV": "3P_LV", "3P HV": "3P_HV"}
@@ -16,6 +16,16 @@ BOXES = {"1P LV": "1P_LV", "3P LV": "3P_LV", "3P HV": "3P_HV"}
 
 def reject(text):
     raise Stop(FAILED, text)
+
+
+def revision(number):
+    return load(number, "review") if (folder(number) / "review.json").exists() else None
+
+
+def link(number):
+    review = revision(number)
+    issue, kind = (review["issue"], review["kind"]) if review else (int(number), load(number, "thread")["kind"])
+    return f"{'Fixes' if load(number, 'implement')['closes'] and kind == 'issue' else 'Refs'} #{issue}"
 
 
 def check(number):
@@ -30,6 +40,17 @@ def check(number):
     if not TITLE.fullmatch(report["title"]):
         reject("The title must look like `fix(1P): short text`.")
     save(folder(number) / "patch.json", json.dumps(changes))
+    review = revision(number)
+    if review:
+        replies = load(number, "revise")["replies"]
+        if sorted(reply["number"] for reply in replies) != list(range(1, len(review["items"]) + 1)):
+            reject(f"`replies` must answer each of the remarks 1 to {len(review['items'])} exactly once.")
+        same = patch.difference(commit, review["head"], changes) == ({}, [])
+        if same and any(reply["verdict"] == "fixed" for reply in replies):
+            reject("A reply says `fixed`, but no file differs from the pull request.")
+        if same:
+            print("same")
+            return
     print(" ".join(patch.families(changes)))
 
 
@@ -72,7 +93,7 @@ def judge(number, lines):
 def body(number):
     report, results = load(number, "implement"), load(number, "results")
     tick = lambda on: "x" if on else " "
-    lines = ["## What and why", "", report["summary"], "", f"Refs #{int(number)}", "", "## Family", ""]
+    lines = ["## What and why", "", report["summary"], "", link(number), "", "## Family", ""]
     lines += [f"- [{tick(key in report['families'])}] {name}" for name, key in BOXES.items()]
     lines += [f"- [{tick(not report['families'])}] Docs / other", "", "## Tested on", ""]
     lines += [report["tested_on"] or "Not tested on hardware.", ""]
@@ -95,6 +116,11 @@ def files(number):
 
 
 def preview(number):
+    if revision(number):
+        for reply in load(number, "revise")["replies"]:
+            print(f"\n--- remark {reply['number']} at {revision(number)['items'][reply['number'] - 1]['where']}: {reply['verdict']}\n{reply['text']}")
+        if not (folder(number) / "results.json").exists():
+            return
     results = load(number, "results")
     print(f"\n=== Pull request for #{int(number)}: {load(number, 'implement')['title']}\n\n{body(number)}\n")
     lines = list(files(number))
@@ -134,3 +160,55 @@ def open_pull(number):
                        id=thread["id"], labels=label_ids(token, [NEEDS_MAINTAINER]))
     if last := github.last_human(thread):
         github.graphql(token, "mutation($id:ID!){addReaction(input:{subjectId:$id,content:EYES}){clientMutationId}}", id=last["id"])
+
+
+def new_body(number, old):
+    if (folder(number) / "results.json").exists():
+        return body(number) + FOOTER
+    return re.sub(r"^(Refs|Fixes) #\d+$", link(number), old.replace("\r\n", "\n"), count=1, flags=re.MULTILINE)
+
+
+def update_pull(number):
+    review, report, stored = revision(number), load(number, "revise"), load(number, "thread")
+    people = {m["author"] for m in stored["messages"]} | {m["author"] for r in stored["pull"]["reviews"] for m in r["messages"]}
+    token = github.app_token({"contents": "write", "pull_requests": "write", "issues": "write"})
+    now = github.one_thread(token, "pull_request", number)
+    if now["closed"] or now["pull"]["head"] != review["head"]:
+        raise Stop(CHANGED, "changed: the pull request was closed or got new commits")
+    text = new_body(number, now["messages"][0]["body"])
+    texts = [f"{report['title']}\n{text.removesuffix(FOOTER)}", *(reply["text"] for reply in report["replies"])]
+    if found := [problem for part in texts for problem in problems(part, people)]:
+        raise Stop(BLOCKED, "blocked: " + "; ".join(found))
+    root = f"/repos/{OWNER}/{REPO}"
+    additions, deletions = patch.difference((folder(number) / "commit").read_text(), review["head"], load(number, "patch"))
+    if additions or deletions:
+        github.graphql(token, "mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}", input={
+            "branch": {"repositoryNameWithOwner": f"{OWNER}/{REPO}", "branchName": review["branch"]}, "expectedHeadOid": review["head"],
+            "message": {"headline": "Address review remarks", "body": f"Refs #{review['issue']}"},
+            "fileChanges": {"additions": [{"path": p, "contents": c} for p, c in additions.items()], "deletions": [{"path": p} for p in deletions]}})
+        print("commit pushed")
+    github.request(f"{root}/pulls/{int(number)}", token, {"title": report["title"], "body": text}, "PATCH")
+    posted = "\n".join(m["body"] for m in now["messages"] if m["bot"]) + "\n".join(m["body"] for r in now["pull"]["reviews"] for m in r["messages"] if m["bot"])
+    for reply in report["replies"]:
+        item = review["items"][reply["number"] - 1]
+        marker = f"<!-- lewa-reka-ai-agent:{item['last']} -->"
+        answer(token, stored, item, f"{reply['text']}\n{marker}", marker in posted, reply["verdict"])
+        print(f"{reply['verdict']}: {item['where']}")
+    if any(reply["verdict"] == "ask" for reply in report["replies"]):
+        github.graphql(token, "mutation($id:ID!,$labels:[ID!]!){addLabelsToLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}",
+                       id=stored["id"], labels=label_ids(token, [NEEDS_MAINTAINER]))
+    elif NEEDS_MAINTAINER in now["labels"]:
+        github.graphql(token, "mutation($id:ID!,$labels:[ID!]!){removeLabelsFromLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}",
+                       id=stored["id"], labels=label_ids(token, [NEEDS_MAINTAINER]))
+
+
+def answer(token, stored, item, text, posted, verdict):
+    if item["type"] == "comment":
+        if not posted:
+            github.graphql(token, "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}", id=stored["id"], body=text)
+        github.graphql(token, "mutation($id:ID!){addReaction(input:{subjectId:$id,content:EYES}){clientMutationId}}", id=item["id"])
+        return
+    if not posted:
+        github.graphql(token, "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){clientMutationId}}", id=item["id"], body=text)
+    if verdict == "fixed":
+        github.graphql(token, "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){clientMutationId}}", id=item["id"])

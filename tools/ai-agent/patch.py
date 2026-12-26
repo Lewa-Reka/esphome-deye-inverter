@@ -30,7 +30,7 @@ def before(commit, path):
 
 
 def ours(path, base):
-    return path in ("THREAD.md", "NOTE.md") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
+    return path in ("THREAD.md", "NOTE.md", "REVIEW.md", "CHANGE.diff") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
 
 
 def keep_line_endings(old, new):
@@ -91,6 +91,18 @@ def collect(tree, commit):
     if not changes:
         raise Rejected("Nothing was changed.")
     return changes
+
+
+def changed(base, head):
+    return [path for path in git("diff", "--name-only", "--no-renames", "-z", base, head).decode().split("\0") if path]
+
+
+def difference(base, head, changes):
+    known, there = committed(base), committed(head)
+    want = {path: base64.b64decode(content) for path, content in changes.items()}
+    want |= {path: before(base, path) if path in known else None for path in changed(base, head) if path not in changes}
+    is_new = {path: content for path, content in want.items() if content != (before(head, path) if path in there else None)}
+    return {path: base64.b64encode(content).decode() for path, content in is_new.items() if content is not None}, [path for path, content in is_new.items() if content is None]
 
 
 def families(paths):

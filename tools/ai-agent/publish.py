@@ -170,10 +170,10 @@ def main():
             print("yes" if draft(number)["action"] == "propose_fix" else "no")
         elif command == "ready":
             print("yes" if (drafts.folder(number) / "results.json").exists() and not drafts.staged(number).exists() else "no")
-        elif command in ("check", "entities", "judge", "preview", "pull"):
+        elif command in ("check", "entities", "judge", "preview", "pull", "update"):
             import pull
 
-            {"check": pull.check, "entities": lambda n: pull.declared(n, pull.results_in(sys.stdin)), "judge": lambda n: pull.judge(n, sys.stdin), "preview": pull.preview, "pull": pull.open_pull}[command](number)
+            {"check": pull.check, "entities": lambda n: pull.declared(n, pull.results_in(sys.stdin)), "judge": lambda n: pull.judge(n, sys.stdin), "preview": pull.preview, "pull": pull.open_pull, "update": pull.update_pull}[command](number)
         elif command == "publish":
             publish(number, sys.stdin.read())
     except Stop as stop:
