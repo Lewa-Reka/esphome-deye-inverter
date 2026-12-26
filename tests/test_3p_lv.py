@@ -1,0 +1,62 @@
+# Copyright 2025 Lewa-Reka <lewareka.yt@gmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import pytest
+
+SAFE_WRITES = {108: 140, 143: 12000, 142: 1, 145: 1, 179: 0}
+
+
+def test_safe_mode_writes_the_defaults_after_home_assistant_disconnects(run):
+    firmware, inverter = run("3p_lv", {108: 200, 143: 5000, 142: 0, 145: 0, 179: 1})
+    firmware.wait_for("Maximum Battery Charge Current", 200)
+    firmware.disconnect()
+    firmware.wait_until(lambda: len(inverter.writes) >= len(SAFE_WRITES), "safe mode wrote nothing")
+    assert dict(inverter.writes) == SAFE_WRITES
+
+
+def test_safe_mode_stays_off_when_home_assistant_returns(run):
+    firmware, inverter = run("3p_lv")
+    firmware.wait_for("Maximum Battery Charge Current")
+    firmware.disconnect()
+    firmware.connect()
+    firmware.settle(5)
+    assert inverter.writes == []
+
+
+def test_grid_peak_shaving_keeps_the_other_bits(run):
+    firmware, inverter = run("3p_lv", {178: 0x2A08})
+    firmware.wait_until(lambda: any(start <= 178 < start + count for start, count in inverter.reads))
+    firmware.settle(1)
+    firmware.switch("Grid Peak Shaving Enable", True)
+    firmware.wait_until(lambda: inverter.writes)
+    assert inverter.writes == [(178, 0x2A18)]
+
+
+@pytest.mark.xfail(strict=True, reason="a number entity starts at 0, so its isnan() guard never holds")
+def test_shared_register_is_not_written_before_it_was_read(run):
+    firmware, inverter = run("3p_lv", silent=True)
+    firmware.switch("Grid Peak Shaving Enable", True)
+    firmware.settle()
+    assert inverter.writes == []
+
+
+def test_values_return_after_communication_was_lost(run):
+    firmware, inverter = run("3p_lv", {588: 50})
+    firmware.wait_for("Battery", 50)
+    inverter.broken_crc = True
+    inverter.registers[588] = 60
+    firmware.settle(3)
+    assert firmware.states["Battery"] == 50
+    inverter.broken_crc = False
+    firmware.wait_for("Battery", 60)
