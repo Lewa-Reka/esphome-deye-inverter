@@ -4,7 +4,7 @@ The packages are compiled for Linux (ESPHome `host` platform) and talk to a simu
 
 Run: `uvx --with pytest --from esphome python -m pytest tests`. Needs `g++`. Add `-k 1p_lv`, `-k 3p_lv` or `-k 3p_hv` for one family; the three can run in parallel.
 
-- `*.yaml` in this folder: configurations compiled for ESP32 by `build-ci.yaml`.
+- `*.yaml` in this folder: configurations compiled for ESP32 in CI.
 - `host/`: the same families for Linux. `base.yaml` removes only what Linux does not have.
 - `sim/inverter.py`: registers, recorded reads and writes, faults (`silent`, `broken_crc`, `rejected`).
 - `sim/inverter.py` takes `fill` for registers that are not set; `writes` also holds rejected ones. `on_read[register]` runs once while the answer to a read is on its way.
