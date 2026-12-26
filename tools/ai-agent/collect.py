@@ -81,8 +81,8 @@ def prepare_review(pull, token):
     update_clone()
     subprocess.run(["git", "-C", str(CLONE), "fetch", "-q", "origin", f"+refs/pull/{number}/head:refs/remotes/pull/{number}"], check=True)
     base = patch.git("merge-base", "origin/main", head).decode().strip()
-    linked = BRANCH.fullmatch(pull["pull"]["branch"]) if is_mine(pull) else None
-    issue = int(linked[1]) if linked else pull["pull"]["issue"]
+    own = BRANCH.fullmatch(pull["pull"]["branch"]) if is_mine(pull) else None
+    issue = int(own[1]) if own else pull["pull"]["issue"]
     lay_out(JOB, "origin/main", linked(token, issue) if issue else pull)
     (JOB / "repo/PULL.md").write_text(packet(pull, {}))
     (JOB / "repo/CHANGE.diff").write_bytes(patch.git("diff", "-U8", base, head)[:600_000])
@@ -110,7 +110,7 @@ def prepare_adoption(pull):
     if joined.returncode:
         raise SystemExit(f"#{number} conflicts with main, so it cannot be continued on an own branch")
     tree = joined.stdout.split()[0]
-    if closed := [path for path in patch.changed(main, tree) if not patch.may_change(path)]:
+    if closed := [path for path in patch.changed(main, tree) if not patch.may_change(path) or path in patch.links(main, tree)]:
         raise SystemExit(f"#{number} changes files that are up to you: {', '.join(closed[:5])}")
     findings = drafts.load(number, "review")["findings"] if (drafts.folder(number) / "review.json").exists() else []
     lay_out(JOB, tree, pull)
@@ -143,6 +143,10 @@ def prepare(thread, note="", change=False):
     drafts.begin(thread, commit)
 
 
+def kept(thread):
+    return drafts.current(thread) or "pull" in thread and drafts.review_waits(thread, remarks(thread))
+
+
 def reviewed_here(pull):
     folder = drafts.folder(pull["number"])
     return (folder / "evidence.json").exists() and drafts.load(pull["number"], "pull")["head"] == pull["pull"]["head"]
@@ -155,7 +159,7 @@ def main():
         for thread in found:
             print(f"{waits_for(thread):10} #{thread['number']:<4} {thread['kind']:13} {thread['updated'][:10]}  {thread['title'][:80]}")
     elif sys.argv[1] in ("queue", "new", "pending"):
-        waiting = [thread for thread in found if waits_for(thread) == "agent" and drafts.current(thread) == (sys.argv[1] == "pending")]
+        waiting = [thread for thread in found if waits_for(thread) == "agent" and kept(thread) == (sys.argv[1] == "pending")]
         if sys.argv[1] == "new":
             waiting = [thread for thread in waiting if is_ours(thread) or since(thread) >= sys.argv[2]]
         print(" ".join(str(thread["number"]) for thread in sorted(waiting, key=since, reverse=True)))

@@ -17,7 +17,7 @@ MENTION = re.compile(r"(?<![\w`/])@([A-Za-z0-9][A-Za-z0-9-]*)")
 LINK = re.compile(r"https?://([^/\s)>\]]+)")
 HOSTS = {"github.com", "esphome.io", "www.home-assistant.io"}
 LIMIT = re.compile(r"(hit|reached) your .*limit|usage limit|rate limit", re.IGNORECASE)
-FOOTER = "\n\n---\n*I am Lewa Reka AI Agent, a bot run by the maintainer of this project. @Lewa-Reka reads along and has the last word.*"
+FOOTER = "\n\n---\n*I am Lewa Reka AI Agent, a bot run by the maintainer of this project. The maintainer reads along and has the last word.*"
 PERMISSIONS = {
     "issue": {"issues": "write"},
     "pull_request": {"issues": "write", "pull_requests": "write"},
@@ -130,6 +130,40 @@ def comment(token, thread, handled, body):
     return github.graphql(token, query, id=thread["id"], body=body)["addComment"]["commentEdge"]["node"]["url"]
 
 
+def answer_remark(token, thread, item, text):
+    if item["type"] == "comment":
+        return comment(token, {"id": thread["id"], "kind": "pull_request"}, None, text)
+    query = "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{url}}}"
+    return github.graphql(token, query, id=item["id"], body=text)["addPullRequestReviewThreadReply"]["comment"]["url"]
+
+
+def unclear(replies):
+    return [reply["number"] for reply in replies if reply["verdict"] == "ask" and not reply["headline"].strip().endswith("?") or reply["verdict"] == "left" and not reply["headline"].strip()]
+
+
+def for_maintainer(replies, items, links):
+    entry = lambda reply: f"[`{items[reply['number'] - 1]['where']}`]({links[reply['number']]}): {reply['headline'].strip()}" if links.get(reply["number"]) else f"`{items[reply['number'] - 1]['where']}`: {reply['headline'].strip()}"
+    asks, left = ([entry(reply) for reply in replies if reply["verdict"] == verdict] for verdict in ("ask", "left"))
+    if not asks and not left:
+        return ""
+    lines = [f"@{MAINTAINER}, " + (f"I need your answer to {len(asks)} question{'s' if len(asks) > 1 else ''}." if asks else "I have no question, but something is left for you to change.")]
+    if asks:
+        lines += ["", "## Questions", "", *(f"{place}. {text}" for place, text in enumerate(asks, 1)), "", "Please answer in the linked thread. The letter of an option is enough."]
+    if left:
+        lines += ["", "## Right, but only you may change these files", "", *(f"- [ ] {text}" for text in left)]
+    if rest := len(replies) - len(asks) - len(left):
+        lines += ["", f"The other {rest} remark{'s need' if rest > 1 else ' needs'} nothing from you."]
+    return "\n".join(lines)
+
+
+def call_maintainer(token, thread, replies, items, links):
+    text = for_maintainer(replies, items, links)
+    marker = f"<!-- lewa-reka-ai-agent:summary:{items[-1]['last']} -->" if items else ""
+    if text and not any(github.by_agent(m) and marker in m["body"] for m in thread["messages"]):
+        print("\nWhat needs you:", comment(token, {"id": thread["id"], "kind": "pull_request"}, None, f"{text}{FOOTER}\n{marker}"))
+        print(text)
+
+
 def publish(number, text):
     stored, answer = load(number, "thread"), draft(number)
     text = text.strip()
@@ -147,6 +181,8 @@ def publish(number, text):
     if text and not done:
         if found := problems(text, people(now)):
             raise Stop(BLOCKED, "blocked: the comment " + "; ".join(found))
+        if answer["action"] == "ask_maintainer" and f"@{MAINTAINER}" not in text:
+            text = f"@{MAINTAINER}, I need your decision.\n\n{text}"
         print("published", comment(token, stored, handled, f"{text}{FOOTER}\n{marker}"))
     elif done:
         print("already done: this message has an answer")

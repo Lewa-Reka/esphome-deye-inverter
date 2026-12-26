@@ -101,9 +101,14 @@ def changed(base, head):
     return [path for path in git("diff", "--name-only", "--no-renames", "-z", base, head).decode().split("\0") if path]
 
 
-def between(base, head):
+def links(base, head):
     there = committed(head)
-    return {path: base64.b64encode(before(head, path)).decode() if there.get(path) in ("100644", "100755") else None for path in changed(base, head)}
+    return {path for path in changed(base, head) if there.get(path) not in (None, "100644", "100755")}
+
+
+def between(base, head):
+    there, skipped = committed(head), links(base, head)
+    return {path: base64.b64encode(before(head, path)).decode() if path in there else None for path in changed(base, head) if path not in skipped}
 
 
 def shown_lines(diff):
@@ -120,9 +125,9 @@ def shown_lines(diff):
 
 
 def difference(base, head, changes):
-    known, there = committed(base), committed(head)
+    known, there, skipped = committed(base), committed(head), links(base, head)
     want = {path: None if content is None else base64.b64decode(content) for path, content in changes.items()}
-    want |= {path: before(base, path) if path in known else None for path in changed(base, head) if path not in changes}
+    want |= {path: before(base, path) if path in known else None for path in changed(base, head) if path not in changes and path not in skipped}
     is_new = {path: content for path, content in want.items() if content != (before(head, path) if path in there else None)}
     return {path: base64.b64encode(content).decode() for path, content in is_new.items() if content is not None}, [path for path, content in is_new.items() if content is None]
 

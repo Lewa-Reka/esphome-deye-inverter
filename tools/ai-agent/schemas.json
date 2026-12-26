@@ -144,13 +144,17 @@
         "items": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["number", "verdict", "text"],
+          "required": ["number", "verdict", "headline", "text"],
           "properties": {
             "number": {
               "type": "integer"
             },
             "verdict": {
               "enum": ["fixed", "declined", "left", "ask"]
+            },
+            "headline": {
+              "type": "string",
+              "maxLength": 300
             },
             "text": {
               "type": "string",
@@ -258,13 +262,17 @@
         "items": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["number", "verdict", "text"],
+          "required": ["number", "verdict", "headline", "text"],
           "properties": {
             "number": {
               "type": "integer"
             },
             "verdict": {
               "enum": ["right", "wrong", "ask"]
+            },
+            "headline": {
+              "type": "string",
+              "maxLength": 300
             },
             "text": {
               "type": "string",

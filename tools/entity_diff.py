@@ -106,7 +106,8 @@ def compare(before, after):
     known = shared_writers(old)
     clashes = {str(address): names for address, names in shared_writers(new).items() if set(names) != set(known.get(address, []))}
     templates = sorted(name for name in changed if old[name].get("platform") == "template")
-    return {"removed": removed, "added": added, "renamed": renamed, "changed": changed, "settings": settings, "writes_changed": sorted(writes), "new_clashes": clashes, "templates": templates}
+    reads = [name for name in added if new[name].get("platform") == "modbus_controller" and not writer(name)]
+    return {"removed": removed, "added": added, "renamed": renamed, "changed": changed, "settings": settings, "writes_changed": sorted(writes), "new_clashes": clashes, "templates": templates, "new_reads": reads}
 
 
 def short(value):

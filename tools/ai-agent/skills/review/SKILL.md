@@ -33,7 +33,7 @@ Check each one yourself. Bots and people can both be wrong. A message of the `(m
 
 - `right`: say in one or two sentences what should change, concretely enough to do it. You recommend; the author changes it.
 - `wrong`: say why, with the fact that shows it.
-- `ask`: only the maintainer can decide. Give the options and your recommendation.
+- `ask`: only the maintainer can decide. Give the options as `a)`, `b)`, then your recommendation. `headline` is the question itself in one plain sentence that is clear without the remark, ending with a question mark; empty for the other verdicts. Ask nowhere else.
 
 ## Result
 

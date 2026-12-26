@@ -28,6 +28,7 @@ wants_revision=78
 wants_review=79
 wants_merge=80
 nothing=81
+box=lewa-reka-ai-agent-session
 export AGENT_HOME="${AGENT_HOME:-$HOME/.config/lewa-reka-ai-agent}" AGENT_TREE="$root"
 compose() { docker compose -f "$root/tools/ai-agent/compose.yaml" --progress quiet "$@"; }
 run() { compose run --rm -T "$@" </dev/null; }
@@ -44,7 +45,10 @@ need_keys() {
 
 session() {
     local number="$1" skill="$2" model="$3" turns="$4" out code=0
-    run agent bash /opt/ai-agent/agent.sh "$skill" "$model" "$turns" >/dev/null 2>&1 || true
+    docker rm -f "$box" >/dev/null 2>&1 || true
+    run --name "$box" agent bash /opt/ai-agent/agent.sh "$skill" "$model" "$turns" >/dev/null 2>&1 || true
+    while [[ "$(docker inspect -f '{{.State.Running}}' "$box" 2>/dev/null)" == true ]]; do docker wait "$box" >/dev/null 2>&1 || sleep 2; done
+    docker rm -f "$box" >/dev/null 2>&1 || true
     out="$(run store python /opt/ai-agent/publish.py store "$number" "$skill" "$model")" || code=$?
     head -n 1 <<<"$out" >>"$logs/runs.jsonl"
     tail -n +2 <<<"$out"

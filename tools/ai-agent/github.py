@@ -22,7 +22,7 @@ API = "https://api.github.com"
 FIELDS = "id number title body url closed updatedAt createdAt author{login __typename} labels(first:20){nodes{name}} reactionGroups{content viewerHasReacted}"
 COMMENT = "id body createdAt author{login __typename} reactionGroups{content viewerHasReacted}"
 PULL = ("headRefName headRefOid isDraft isCrossRepository commits(last:50){nodes{commit{committedDate messageHeadline}}} closingIssuesReferences(first:1){nodes{number}} "
-        "reviews(last:40){nodes{body author{login __typename}}} reviewThreads(first:50){nodes{id isResolved path line "
+        "reviews(last:40){nodes{body author{login __typename}}} reviewThreads(first:50){pageInfo{hasNextPage} nodes{id isResolved path line "
         "comments(last:20){nodes{id body createdAt author{login __typename}}}}}")
 KINDS = {
     "issue": f"{FIELDS} comments(last:50){{nodes{{{COMMENT}}}}}",
@@ -86,6 +86,7 @@ def thread(kind, node):
                          "draft": node["isDraft"], "pushed": node["commits"]["nodes"][-1]["commit"]["committedDate"], "author": (node["author"] or {"login": "ghost"})["login"],
                          "issue": next((i["number"] for i in node["closingIssuesReferences"]["nodes"]), None),
                          "verdicts": dict(m for r in node["reviews"]["nodes"] if is_agent(r["author"]) for m in REVIEWED.findall(r["body"] or "")),
+                         "more_reviews": node["reviewThreads"]["pageInfo"]["hasNextPage"],
                          "reviews": [{"id": t["id"], "path": t["path"], "line": t["line"], "messages": [message(m, None) for m in t["comments"]["nodes"]]}
                                      for t in node["reviewThreads"]["nodes"] if not t["isResolved"]]}
     return found

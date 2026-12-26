@@ -14,7 +14,7 @@ If `NOTE.md` exists, it says what was wrong with your last attempt. Your files a
 - `fixed`: it is right, and it concerns what this pull request changes. Make the smallest correction. When it shows wrong behaviour, add or sharpen a test.
 - `declined`: it is wrong, or its cost is higher than its use here, or it is a different problem. Say why with a fact: a line, a register, how the value is used. "Out of scope" alone is no reason; name what happens without the change.
 - `left`: it is right, but the correction belongs into a file that you may not edit. Say exactly what to change there.
-- `ask`: only the maintainer can decide. Write the options and your recommendation.
+- `ask`: only the maintainer can decide. Give the options as `a)`, `b)` with what each one means for them, then your recommendation.
 
 Judge a remark by what a user would notice, not by its severity label. Two remarks can have one correction. A correction must not bring back the original problem.
 
@@ -26,6 +26,6 @@ The same as for the change itself: read `AGENTS.md`, `pv_inverter/AGENTS.md`, `t
 
 ## Result
 
-- `replies`: one for every number in `REVIEW.md`, each exactly once. `text` is posted under the remark: plain English, at most about 80 words, first what you did or why not. Do not thank, and do not say what you could not run.
+- `replies`: one for every number in `REVIEW.md`, each exactly once. `headline` goes into a list for the maintainer, who has not read the remark: one plain sentence that is clear without it. For `ask` it is the question itself, such as `Should the agent stop merging when main changed after the review?`. For `left` it says what to change and why. Otherwise empty. A question belongs only into `ask`: never hide one in another reply. `text` is posted under the remark: plain English, at most about 80 words, first what you did or why not. The verdict and the question are printed above it, so do not repeat them. Do not thank, and do not say what you could not run.
 - `closes`: true when merging the whole pull request solves everything the issue asks for.
 - All other fields describe the whole pull request after your changes, not only the last step. `title` and `summary` replace the old ones. `expected_entity_changes` names every entity or setting that differs from `main`, as `sensor: Total Energy Bought`, `script.name`, `globals.id` or `time.id`.

@@ -32,6 +32,7 @@ import verify
 SCRIPT = Path(__file__).parents[2] / "ai-agent"
 MARK = "<!-- lewa-reka-ai-agent:x -->"
 COMMITTED = {"createCommitOnBranch": {"commit": {"oid": "pushed"}}}
+POSTED = {"addPullRequestReviewThreadReply": {"comment": {"url": "https://github.com/x#r"}}, "addComment": {"commentEdge": {"node": {"url": "https://github.com/x#c"}}}}
 
 
 def node(author="user", body="text", reacted=False, kind="User", **more):
@@ -47,12 +48,12 @@ def remark(*messages, name="R1", resolved=False):
     return {"id": name, "isResolved": resolved, "path": "a.yaml", "line": 3, "comments": {"nodes": [m | {"reactionGroups": None} for m in messages]}}
 
 
-def build(first, *comments, kind="issue", labels=(), closed=False, branch="feature", reviews=(), rounds=0, fork=False, head="HEAD", verdict=None, draft=False, issue=None):
+def build(first, *comments, kind="issue", labels=(), closed=False, branch="feature", reviews=(), rounds=0, fork=False, head="HEAD", verdict=None, draft=False, issue=None, more_reviews=False):
     top = first | {"id": "T", "number": 7, "title": "t", "url": "u", "updatedAt": "2026-01-04", "closed": closed,
                    "labels": {"nodes": [{"name": name} for name in labels]}, "comments": {"nodes": list(comments)},
                    "headRefName": branch, "headRefOid": head, "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02", "messageHeadline": h}} for h in ["x", *[github.REVISION] * rounds]]}, "isDraft": draft, "isCrossRepository": fork,
                    "closingIssuesReferences": {"nodes": [{"number": issue}] if issue else []},
-                   "reviews": {"nodes": [node("lewa-reka-ai-agent", f"<!-- lewa-reka-ai-agent:review:{head}:{verdict} -->", kind="Bot")] if verdict else []}, "reviewThreads": {"nodes": list(reviews)}}
+                   "reviews": {"nodes": [node("lewa-reka-ai-agent", f"<!-- lewa-reka-ai-agent:review:{head}:{verdict} -->", kind="Bot")] if verdict else []}, "reviewThreads": {"pageInfo": {"hasNextPage": more_reviews}, "nodes": list(reviews)}}
     return github.thread(kind, top)
 
 
@@ -530,7 +531,7 @@ def test_the_families_follow_the_paths(paths, expected):
     assert patch.families(paths) == expected
 
 
-NO_DIFF = {"removed": [], "added": [], "renamed": {}, "changed": {}, "settings": {}, "writes_changed": [], "new_clashes": {}}
+NO_DIFF = {"removed": [], "added": [], "renamed": {}, "changed": {}, "settings": {}, "writes_changed": [], "new_clashes": {}, "new_reads": []}
 CHANGE = {"title": "fix(1P): accept a first reading", "summary": "s", "families": ["1P_LV"], "closes": True, "tested_on": "", "breaking": "", "register_changes": [],
           "expected_entity_changes": ["sensor: A"], "evidence": [], "doubt": ""}
 
@@ -592,7 +593,7 @@ def hub(judged, tmp_path, monkeypatch):
 
         monkeypatch.setattr(github, "app_token", lambda permissions: "token")
         monkeypatch.setattr(github, "request", request)
-        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append(("GRAPHQL", next(n for n in ("createCommit", "removeLabels", "labels(first", "addReaction") if n in query), v)) or COMMITTED | {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append(("GRAPHQL", next(n for n in ("createCommit", "removeLabels", "labels(first", "addReaction") if n in query), v)) or COMMITTED | POSTED | {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
         return calls
 
     return ready
@@ -733,12 +734,12 @@ def revised(tree, tmp_path, monkeypatch):
         found = kind(remark(SOURCERY), remark(SOURCERY, name="R2"), comments=comments, head=head)
         items = [{key: item[key] for key in ("type", "id", "last", "where")} for item in github.remarks(found)]
         drafts.begin(found, base, remarks={"head": head, "branch": "agent/169-x", "issue": 169, "kind": "issue", "mine": own, "items": items})
-        drafts.keep(7, "revise", CHANGE | {"title": "docs: say it better", "replies": [dict(zip(("number", "verdict", "text"), r)) for r in replies]})
+        drafts.keep(7, "revise", CHANGE | {"title": "docs: say it better", "replies": [{"headline": ""} | dict(zip(("number", "verdict", "text", "headline"), r)) for r in replies]})
         monkeypatch.setattr(github, "app_token", lambda permissions: "token")
         monkeypatch.setattr(github, "one_thread", lambda *a: now or found)
         monkeypatch.setattr(github, "request", lambda path, token, data=None, method=None: calls.append(("REST", path, data)))
         names = ("createCommit", "ThreadReply", "resolveReviewThread", "addComment", "addReaction", "addLabels", "removeLabels", "labels(first")
-        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or COMMITTED | {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or COMMITTED | POSTED | {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
         return calls
 
     go.head = head
@@ -791,7 +792,7 @@ def test_false_or_missing_answers_go_back(revised, replies, text):
 
 
 def test_a_pull_request_of_the_maintainer_keeps_its_text_and_its_other_files(revised, tree, capsys):
-    calls = revised((1, "fixed", "Done."), (2, "left", "Change line 3 of ci.yaml."), own=False)
+    calls = revised((1, "fixed", "Done."), (2, "left", "Change line 3.", "CI skips a file, change line 3 of ci.yaml."), own=False)
     (tree / "docs/a.md").write_bytes(b"better\n")
     pull.check("7")
     pull.update_pull("7")
@@ -828,7 +829,7 @@ def test_a_file_that_goes_back_to_main_is_restored(revised, tree):
 
 
 def test_a_comment_of_the_maintainer_is_answered_too(revised):
-    calls = revised((1, "declined", "No."), (2, "declined", "No."), (3, "ask", "A or B?"), comments=[node("Lewa-Reka", "why?")])
+    calls = revised((1, "declined", "No."), (2, "declined", "No."), (3, "ask", "a) or b)", "A or B?"), comments=[node("Lewa-Reka", "why?")])
     pull.check("7")
     pull.update_pull("7")
     assert {"addComment", "addReaction", "addLabels"} <= {c[0] for c in calls}
@@ -883,6 +884,11 @@ def test_a_small_proven_change_passes_all_gates():
         ({"diff": {"1P LV": NO_DIFF | {"renamed": {"sensor: A": "sensor: B"}, "templates": []}}}, "is renamed"),
         ({"diff": {"1P LV": NO_DIFF | {"new_clashes": {"248": ["a", "b"]}, "templates": []}}}, "two writers"),
         ({"diff": {"1P LV": NO_DIFF | {"settings": {"esphome.min_version": [1, 2]}, "templates": []}}}, "`esphome.min_version` changes"),
+        ({"diff": {"1P LV": NO_DIFF | {"settings": {"globals.a": ["0", "1"]}, "templates": []}}}, "`globals.a` changes"),
+        ({"diff": {"1P LV": NO_DIFF | {"new_reads": ["sensor: A"], "templates": []}}}, "was not read before"),
+        ({"diff": changed("sensor: A", "offset")}, "needs evidence from an inverter"),
+        ({"diff": changed("sensor: A", "state_class", templates=["sensor: A"])}, "shows `sensor: A` differently"),
+        ({"file": {"filename": "pv-inverter.yaml"}}, "copied by users"),
         ({"body": BODY.replace("none", "The values jump.")}, "users will notice: The values jump."),
         ({"file": {"patch": "+ set_safe_modbus_registers"}}, "protected topic: safe mode"),
         ({"body": BODY.replace("Text", "Unlocks the grid settings")}, "protected topic: grid settings"),
@@ -909,7 +915,7 @@ def merging(tmp_path, monkeypatch):
     monkeypatch.setattr(drafts, "STATE", tmp_path)
     calls = []
 
-    def go(found, checks=(check(),), files=(FILE,), mergeable=True, base="main", reviewed=SHA, **review):
+    def go(found, checks=(check(),), files=(FILE,), mergeable=True, base="main", reviewed=SHA, statuses=(), since=(), stuck=False, **review):
         drafts.begin(found, "base", pull={"head": reviewed, "items": [], "mine": github.is_mine(found), "ours": github.is_ours(found)}, evidence={"diff": GOOD_DIFF, "proof": ["t"]})
         drafts.keep(7, "review", PASS | review)
 
@@ -917,6 +923,12 @@ def merging(tmp_path, monkeypatch):
             calls.append((method or "GET", path.split("esphome-deye-inverter")[1], data))
             if "check-runs" in path:
                 return {"check_runs": list(checks)}
+            if "/status" in path:
+                return {"statuses": [{"context": "old", "state": state} for state in statuses]}
+            if "/compare/base...main" in path:
+                return {"files": [{"filename": name} for name in since]}
+            if method == "DELETE" and stuck:
+                raise SystemExit("GitHub: 422")
             return list(files) if "/files" in path else {"mergeable": mergeable, "base": {"ref": base}}
 
         names = ("addComment", "addLabels", "labels(first")
@@ -946,12 +958,30 @@ def test_a_certain_change_is_merged_at_the_reviewed_commit(merging):
 
 @pytest.mark.parametrize(
     "case",
-    [{"checks": [check(conclusion="failure")]}, {"mergeable": False}, {"base": "other"}, {"doubt": "maybe"}, {"files": [FILE | {"filename": "ai-agent"}]}],
+    [{"checks": [check(conclusion="failure")]}, {"mergeable": False}, {"base": "other"}, {"doubt": "maybe"}, {"files": [FILE | {"filename": "ai-agent"}]},
+     {"statuses": ["success", "failure"]}, {"since": ["pv_inverter/a.yaml"]}, {"files": [FILE] * 100}],
 )
 def test_an_uncertain_change_is_left_with_the_reasons(merging, case):
     calls = merging(own(), **case)
     assert not [c for c in calls if c[0] == "PUT"]
     assert "@Lewa-Reka, please merge it" in next(c[1]["body"] for c in calls if c[0] == "addComment") and "addLabels" in [c[0] for c in calls]
+
+
+def test_remarks_that_were_not_read_stop_the_merge(merging):
+    assert "PUT" not in [c[0] for c in merging(own(more_reviews=True))]
+
+
+def test_a_waiting_status_is_waited_for(merging):
+    assert {c[0] for c in merging(own(), statuses=["pending"])} == {"GET"}
+
+
+def test_other_changes_on_main_do_not_matter(merging):
+    assert "PUT" in [c[0] for c in merging(own(), since=["docs/a.md"], statuses=["success"])]
+
+
+def test_a_branch_that_cannot_be_deleted_does_not_hide_the_merge(merging, capsys):
+    calls = merging(own(), stuck=True)
+    assert "addComment" in [c[0] for c in calls] and "the branch stays" in capsys.readouterr().out
 
 
 def of_the_maintainer(**more):
@@ -1003,7 +1033,7 @@ def reviewed(tree, tmp_path, monkeypatch):
         monkeypatch.setattr(github, "app_token", lambda permissions: "token")
         monkeypatch.setattr(github, "one_thread", lambda *a: found)
         monkeypatch.setattr(github, "request", lambda path, token, data=None, method=None: calls.append(("REST", path.split("inverter")[1], data)))
-        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or POSTED | {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
         reviewing.check("7")
         reviewing.publish_review("7")
         return calls, head
@@ -1021,8 +1051,8 @@ def test_findings_go_to_their_lines_and_the_rest_into_the_text(reviewed):
 
 
 def test_remarks_of_others_get_an_answer_but_no_change(reviewed):
-    calls, _ = reviewed(lambda head: theirs(remark(SOURCERY), head=head), verdict="changes", replies=[{"number": 1, "verdict": "wrong", "text": "Line 3 checks it."}])
-    assert next(v["body"] for name, v in (c for c in calls if len(c) == 2) if name == "ThreadReply").startswith("This remark does not hold. Line 3")
+    calls, _ = reviewed(lambda head: theirs(remark(SOURCERY), head=head), verdict="changes", replies=[{"number": 1, "verdict": "wrong", "headline": "", "text": "Line 3 checks it."}])
+    assert next(v["body"] for name, v in (c for c in calls if len(c) == 2) if name == "ThreadReply").startswith("**This remark does not hold.** Line 3")
     assert "addLabels" not in [c[0] for c in calls]
 
 
@@ -1034,6 +1064,83 @@ def test_a_good_pull_request_of_a_stranger_waits_for_the_maintainer(reviewed):
 def test_a_missing_answer_is_refused(reviewed):
     with pytest.raises(publish.Stop, match="every remark"):
         reviewed(lambda head: theirs(remark(SOURCERY), head=head))
+
+
+def test_a_question_calls_the_maintainer_and_is_listed_with_its_link(revised, tree):
+    calls = revised((1, "ask", "a) yes b) no. I recommend a.", "Should it stop when main moved?"), (2, "left", "Rename it.", "Rename `linked` in collect.py."), own=False)
+    pull.check("7")
+    pull.update_pull("7")
+    first, second = [c[1]["body"] for c in calls if c[0] == "ThreadReply"]
+    assert first.startswith("**Question for @Lewa-Reka:** Should it stop when main moved?") and second.startswith("**Right, left for @Lewa-Reka:**")
+    [summary] = [c[1]["body"] for c in calls if c[0] == "addComment"]
+    assert "@Lewa-Reka, I need your answer to 1 question." in summary and "](https://github.com/x#r): Should it stop when main moved?" in summary and "- [ ] [" in summary
+
+
+def test_nobody_is_called_when_nothing_is_asked(revised):
+    calls = revised((1, "declined", "No."), (2, "declined", "No."))
+    pull.check("7")
+    pull.update_pull("7")
+    assert "addComment" not in [c[0] for c in calls] and not [c for c in calls if c[0] == "ThreadReply" and "@Lewa-Reka" in c[1]["body"]]
+
+
+@pytest.mark.parametrize("reply", [(1, "ask", "a or b", "It depends."), (1, "ask", "a or b", ""), (1, "left", "x", "")])
+def test_a_vague_question_goes_back(revised, reply):
+    revised(reply, (2, "declined", "No."))
+    with pytest.raises(publish.Stop, match="`headline` of remark 1"):
+        pull.check("7")
+
+
+def test_a_question_in_a_review_is_listed_too(reviewed):
+    calls, _ = reviewed(lambda head: theirs(remark(SOURCERY), head=head), verdict="ask", replies=[{"number": 1, "verdict": "ask", "headline": "Is this wanted?", "text": "a) b)"}])
+    assert "@Lewa-Reka, this needs your decision." in next(c[2]["body"] for c in calls if c[0] == "REST")
+    assert "Is this wanted?" in next(c[1]["body"] for c in calls if c[0] == "addComment")
+
+
+@pytest.mark.parametrize(("path", "expected"), [("pv_inverter/packages/deye_hybrid_1p/grid.yaml", None), ("docs/a.md", {})])
+def test_a_lost_comparison_is_not_taken_for_no_change(tmp_path, monkeypatch, path, expected):
+    monkeypatch.setattr(drafts, "STATE", tmp_path)
+    drafts.begin(theirs(), "base", pull={"head": "h", "items": []}, patch={path: ""})
+    reviewing.evidence("7", [])
+    assert json.loads((reviewing.folder_of("7") / "evidence.json").read_text())["diff"] == expected
+
+
+def test_an_own_pull_request_is_prepared_with_its_issue(tree, tmp_path, monkeypatch, capsys):
+    head = patch.git("rev-parse", "HEAD").decode().strip()
+    job, asked = tmp_path / "review-job", []
+    job.mkdir()
+    monkeypatch.setattr(drafts, "STATE", tmp_path / "state")
+    monkeypatch.setattr(collect, "JOB", job)
+    monkeypatch.setattr(collect, "update_clone", lambda: None)
+    monkeypatch.setattr(collect.subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(patch, "git", lambda *a: head.encode() if a[0] == "merge-base" else b"")
+    monkeypatch.setattr(patch, "between", lambda *a: {"docs/a.md": None})
+    monkeypatch.setattr(collect, "lay_out", lambda folder, ref, thread: (folder / "repo").mkdir())
+    monkeypatch.setattr(collect, "linked", lambda token, number: asked.append(number) or build(node()))
+    collect.prepare_review(mine(head=head), "token")
+    assert asked == [169] and capsys.readouterr().out.startswith("review sonnet")
+
+
+def test_links_are_never_taken_for_deletions(tree):
+    clone = patch.CLONE
+    git = lambda *args: subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout.strip()
+    base = git("rev-parse", "HEAD")
+    (clone / "docs/a.md").unlink()
+    (clone / "docs/a.md").symlink_to("b.md")
+    git("add", "-A")
+    git("commit", "-qm", "link")
+    assert patch.links(base, "HEAD") == {"docs/a.md"} and patch.between(base, "HEAD") == {}
+    assert patch.difference(base, "HEAD", {}) == ({}, [])
+
+
+def test_a_review_that_was_not_published_waits_until_something_changes(tmp_path, monkeypatch):
+    monkeypatch.setattr(drafts, "STATE", tmp_path)
+    found = theirs(remark(SOURCERY), head=SHA)
+    drafts.begin(found, "base", pull={"head": SHA, "items": github.remarks(found)})
+    assert not collect.kept(found)
+    drafts.keep(7, "review", PASS)
+    assert collect.kept(found)
+    assert not collect.kept(theirs(remark(SOURCERY), head="other")) and not collect.kept(theirs(remark(SOURCERY), head=SHA, verdict="pass"))
+    assert not collect.kept(theirs(remark(SOURCERY), remark(node("x"), name="R2"), head=SHA))
 
 
 def test_deleted_files_are_known(tree):
@@ -1095,7 +1202,21 @@ def adopted(tree, tmp_path, monkeypatch):
     names = ("createCommit", "addComment", "addReaction")
     monkeypatch.setattr(github, "request", request)
     monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append(("GRAPHQL", next(n for n in names if n in query), v)) or COMMITTED)
+    monkeypatch.setattr(github, "one_thread", lambda *a: theirs())
     return tree, head, main, calls
+
+
+def test_the_author_gets_the_note_also_after_a_failure_but_only_once(adopted, tmp_path, monkeypatch):
+    tree, _, _, calls = adopted
+    (tree / "docs/a.md").write_text("how to use it\n")
+    pull.check("7")
+    (drafts.folder(7) / "results.json").write_text(json.dumps({"proof": ["t::x"], "diff": {}}))
+    monkeypatch.setattr(github, "request", lambda *a, **k: [{"html_url": "https://github.com/x/pull/9"}])
+    pull.open_pull("7")
+    assert [c[1] for c in calls] == ["addComment", "addReaction"]
+    monkeypatch.setattr(github, "one_thread", lambda *a: theirs(comments=[agent_comment("see https://github.com/x/pull/9")]))
+    pull.open_pull("7")
+    assert [c[1] for c in calls].count("addComment") == 1
 
 
 def test_the_work_of_somebody_else_is_continued_with_credit(adopted, tmp_path):
@@ -1129,6 +1250,7 @@ def test_the_work_of_somebody_else_is_never_merged_alone(merging, monkeypatch):
 STUB = """#!/bin/bash
 echo "$*" >>"$LOG"
 case "$*" in
+    inspect*) if [[ -n "${LINGERS:-}" ]] && ! grep -q "^wait" "$LOG"; then echo true; fi ;;
     *"collect.py 76"*) echo fix ;;
     *"collect.py 77"*) echo revise ;;
     *"collect.py 78"*) echo "review sonnet 1p_lv" ;;
@@ -1208,6 +1330,11 @@ def test_a_clear_bug_becomes_a_pull_request_and_the_reporter_gets_the_link(start
 def test_a_change_that_cannot_be_finished_is_left(start):
     done, log, decisions = start("7", FIX="7", BAD="9")
     assert "OPENED" not in log and "SENT" not in log and "the change could not be finished" in done.stdout
+
+
+def test_a_result_is_read_only_after_the_session_ended(start):
+    _, log, _ = start("7", LINGERS="1")
+    assert log.index("agent.sh triage") < log.index("\nwait lewa-reka-ai-agent-session") < log.index("publish.py store 7 triage")
 
 
 def test_old_threads_only_with_old(start):

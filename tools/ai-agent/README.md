@@ -61,6 +61,8 @@ Whatever starts a fix, the steps are the same:
 
 Open review threads on a pull request of the agent or of the maintainer are work for the next run, whoever wrote them, also findings of its own review. A session checks each remark against the code. What is right is corrected, tested and pushed, and the thread is resolved. What is wrong gets the reason as an answer in the thread, which stays open for you. What is right but belongs into a file the agent may not change is described and left to you. What only you can decide gets a question. Both add the label `needs-maintainer`.
 
+Every answer begins with what it is: **Fixed**, **No change**, **Right, left for @Lewa-Reka** or **Question for @Lewa-Reka**. When something needs you, the agent also writes one comment that mentions you, with a numbered list of its questions and a list of what only you can change, each with a link. No such comment means that nothing waits for you. Otherwise it mentions you only when it needs a decision in an issue, or when a pull request waits for your merge.
+
 In your pull requests the agent pushes to your branch, so pull before you go on. It leaves your title and text alone. A thread that you answered yourself is settled, unless you answered the agent or start with `/agent`. Keep a pull request as a draft while you work on it: drafts are not touched.
 
 After three rounds on one pull request the agent stops and leaves the rest to you.
@@ -81,11 +83,12 @@ It does not work when the pull request conflicts with `main` or changes files th
 
 The agent merges only its own pull requests and those of the maintainer, only the commit that was reviewed, and only when `gates.py` finds no reason against it:
 
-- `CI result` and all other checks are green, and there is no conflict;
+- `CI result`, all other checks and commit statuses are green, and there is no conflict;
+- packages and tests on `main` did not change since the branch was last updated;
 - the review ended with `pass`, without a doubt and without open remarks;
-- only packages, docs, tests and examples change, at most 150 lines without tests;
+- only packages, docs and tests change, at most 150 lines without tests;
 - a change in a package has a test that fails on `main`;
-- no write, register, scale, name of an entity or setting changes, and users notice nothing;
+- no write, register, scale, unit, name of an entity or setting changes, no new register is read, and users notice nothing;
 - safe mode and grid settings are not touched.
 
 Otherwise it writes the reasons into its pull request and adds `needs-maintainer`; for yours it only prints them. Good pull requests of other people get the label too: merging them is always up to the maintainer, because the packages are code that runs on inverter controllers.

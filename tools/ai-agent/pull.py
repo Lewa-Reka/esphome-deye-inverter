@@ -8,9 +8,10 @@ import github
 import patch
 from drafts import folder, load, save
 from github import NEEDS_MAINTAINER, OWNER, REPO, REVISION
-from publish import BLOCKED, CHANGED, FAILED, FOOTER, JOB, Stop, label_ids, people, problems
+from publish import BLOCKED, CHANGED, FAILED, FOOTER, JOB, Stop, answer_remark, call_maintainer, label_ids, people, problems, unclear
 
 TITLE = re.compile(r"(fix|feat|docs)(\((1P|3P|3P LV|3P HV)\))?: [^\n]{5,80}")
+MARKS = {"fixed": "**Fixed.**", "declined": "**No change.**", "left": f"**Right, left for @{github.MAINTAINER}:** I may not change this file.", "ask": f"**Question for @{github.MAINTAINER}:**"}
 BOXES = {"1P LV": "1P_LV", "3P LV": "3P_LV", "3P HV": "3P_HV"}
 
 
@@ -60,6 +61,8 @@ def check(number):
         replies = load(number, "revise")["replies"]
         if sorted(reply["number"] for reply in replies) != list(range(1, len(review["items"]) + 1)):
             reject(f"`replies` must answer each of the remarks 1 to {len(review['items'])} exactly once.")
+        if vague := unclear(replies):
+            reject(f"`headline` of remark {', '.join(map(str, vague))} must be one sentence: for `ask` the question itself, ending with a question mark, for `left` what the maintainer has to change.")
         same = patch.difference(commit, review["head"], changes) == ({}, [])
         if same and any(reply["verdict"] == "fixed" for reply in replies):
             reject("A reply says `fixed`, but no file differs from the pull request.")
@@ -180,7 +183,9 @@ def open_pull(number):
             additions, deletions = patch.difference(commit, adopted["tree"], additions)
         push(token, name, start, report["title"], f"Refs #{int(number)}", additions, deletions)
         opened = [github.request(f"{root}/pulls", token, {"title": report["title"], "head": name, "base": "main", "body": text + FOOTER})]
-        if adopted:
+    if adopted := adoption(number):
+        now = github.one_thread(token, thread["kind"], number)
+        if not any(github.by_agent(m) and opened[0]["html_url"] in m["body"] for m in now["messages"]):
             note = f"@{adopted['author']}, thank you. I continue this in {opened[0]['html_url']} with your change as the first commit and you as its co-author, and add what the maintainer asked for here. {report['summary']}\n\nThis pull request stays open until the maintainer decides. Your test of the new branch on your inverter would help most.{FOOTER}"
             github.graphql(token, "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}", id=thread["id"], body=note)
     print("pull request", opened[0]["html_url"])
@@ -216,7 +221,7 @@ def update_pull(number):
     now = github.one_thread(token, "pull_request", number)
     if now["closed"] or now["pull"]["head"] != review["head"]:
         raise Stop(CHANGED, "changed: the pull request was closed or got new commits")
-    texts = [reply["text"] for reply in report["replies"]]
+    texts = [f"{reply['headline']}\n{reply['text']}" for reply in report["replies"]]
     if review["mine"]:
         text = new_body(number, now["messages"][0]["body"])
         texts.append(f"{report['title']}\n{text.removesuffix(FOOTER)}")
@@ -230,11 +235,14 @@ def update_pull(number):
     if review["mine"]:
         github.request(f"{root}/pulls/{int(number)}", token, {"title": report["title"], "body": text}, "PATCH")
     posted = "\n".join(m["body"] for m in now["messages"] if m["bot"]) + "\n".join(m["body"] for r in now["pull"]["reviews"] for m in r["messages"] if m["bot"])
+    links = {}
     for reply in report["replies"]:
         item = review["items"][reply["number"] - 1]
         marker = f"<!-- lewa-reka-ai-agent:{item['last']} -->"
-        answer(token, stored, item, f"{reply['text']}\n{marker}", marker in posted, reply["verdict"])
+        question = f" {reply['headline'].strip()}" if reply["verdict"] == "ask" else ""
+        links[reply["number"]] = answer(token, stored, item, f"{MARKS[reply['verdict']]}{question}\n\n{reply['text']}\n{marker}", marker in posted, reply["verdict"])
         print(f"{reply['verdict']}: {item['where']}")
+    call_maintainer(token, now, report["replies"], review["items"], links)
     if any(reply["verdict"] in ("ask", "left") for reply in report["replies"]):
         github.graphql(token, "mutation($id:ID!,$labels:[ID!]!){addLabelsToLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}",
                        id=stored["id"], labels=label_ids(token, [NEEDS_MAINTAINER]))
@@ -244,12 +252,9 @@ def update_pull(number):
 
 
 def answer(token, stored, item, text, posted, verdict):
+    link = None if posted else answer_remark(token, stored, item, text)
     if item["type"] == "comment":
-        if not posted:
-            github.graphql(token, "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}", id=stored["id"], body=text)
         github.graphql(token, "mutation($id:ID!){addReaction(input:{subjectId:$id,content:EYES}){clientMutationId}}", id=item["id"])
-        return
-    if not posted:
-        github.graphql(token, "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){clientMutationId}}", id=item["id"], body=text)
-    if verdict == "fixed":
+    elif verdict == "fixed":
         github.graphql(token, "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){clientMutationId}}", id=item["id"])
+    return link
