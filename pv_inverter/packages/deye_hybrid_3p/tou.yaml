@@ -630,8 +630,12 @@ number:
     register_type: holding
     address: 146
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -1074,8 +1078,12 @@ number:
     register_type: holding
     address: 172
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -1086,8 +1094,12 @@ number:
     register_type: holding
     address: 173
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -1098,8 +1110,12 @@ number:
     register_type: holding
     address: 174
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -1110,8 +1126,12 @@ number:
     register_type: holding
     address: 175
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -1122,8 +1142,12 @@ number:
     register_type: holding
     address: 176
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -1134,6 +1158,10 @@ number:
     register_type: holding
     address: 177
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
+      ${func_remember_write}
       return x;

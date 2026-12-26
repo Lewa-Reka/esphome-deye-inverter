@@ -7,7 +7,7 @@ Run: `uvx --with pytest --from esphome python -m pytest tests`. Needs `g++`. Add
 - `*.yaml` in this folder: configurations compiled for ESP32 by `build-ci.yaml`.
 - `host/`: the same families for Linux. `base.yaml` removes only what Linux does not have.
 - `sim/inverter.py`: registers, recorded reads and writes, faults (`silent`, `broken_crc`, `rejected`).
-- `sim/inverter.py` takes `fill` for registers that are not set; `writes` also holds rejected ones.
+- `sim/inverter.py` takes `fill` for registers that are not set; `writes` also holds rejected ones. `on_read[register]` runs once while the answer to a read is on its way.
 - `conftest.py`: `run(family, registers)` starts both sides and returns `(firmware, inverter)`. A crash of the firmware fails the test with its log.
 - `snapshots/`: every entity for one fixed set of registers.
 

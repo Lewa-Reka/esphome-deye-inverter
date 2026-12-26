@@ -89,3 +89,26 @@ def test_grid_settings_are_written_after_unlocking(run):
     firmware.number("Grid Voltage High", 260)
     firmware.wait_until(lambda: inverter.writes)
     assert inverter.writes == [(185, 2600)]
+
+
+@pytest.mark.parametrize(
+    ("register", "first", "second", "expected"),
+    [(146, "Time of Use Monday", "Time of Use Tuesday", 0b110), (178, "Grid Peak Shaving Enable", "Generator Peak Shaving Enable", 0x14)],
+)
+def test_a_read_in_progress_does_not_undo_a_change(run, register, first, second, expected):
+    firmware, inverter = run("3p_lv")
+    firmware.settle()
+    firmware.change_during_read(inverter, register, lambda: firmware.switch(first, True))
+    firmware.switch(second, True)
+    firmware.wait_until(lambda: len(inverter.writes) == 2)
+    assert inverter.registers[register] == expected
+
+
+def test_a_change_made_on_the_inverter_is_read_after_a_write(run):
+    firmware, inverter = run("3p_lv")
+    firmware.settle()
+    firmware.switch("Time of Use Monday", True)
+    firmware.wait_until(lambda: inverter.writes)
+    inverter.registers[146] = 0b100
+    firmware.wait_for("Time of Use Tuesday", True)
+    firmware.wait_for("Time of Use Monday", False)

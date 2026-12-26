@@ -41,6 +41,7 @@ A plain `modbus_controller` switch with `bitmask` writes `state ? bitmask : 0` a
 
 - keep the raw value in one internal entity,
 - change only your own bits and write the whole word back,
+- keep the written value for 3 s with `${func_remember_write}` and `${func_keep_recent_write}`: a read that was already on its way returns the old word, and the next change would undo this one,
 - skip the write until the register was read: start the `write_lambda` of the raw entity with `${func_require_first_read}`. A `number` starts at 0, not NaN, so `isnan()` does not detect this.
 
 Follow the Time of Use switches in `packages/deye_hybrid_1p/tou.yaml`.

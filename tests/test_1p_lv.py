@@ -74,6 +74,29 @@ def test_time_of_use_soc_is_not_written_before_the_other_byte_was_read(run):
     assert inverter.writes == []
 
 
+@pytest.mark.parametrize(
+    ("register", "first", "second", "expected"),
+    [(248, "Time of Use Monday", "Time of Use Tuesday", 0b110), (274, "Time of Use 1 Charge Enable", "Time of Use 1 Gen Charge", 0b11)],
+)
+def test_a_read_in_progress_does_not_undo_a_change(run, register, first, second, expected):
+    firmware, inverter = run("1p_lv")
+    firmware.settle()
+    firmware.change_during_read(inverter, register, lambda: firmware.switch(first, True))
+    firmware.switch(second, True)
+    firmware.wait_until(lambda: len(inverter.writes) == 2)
+    assert inverter.registers[register] == expected
+
+
+def test_a_read_in_progress_does_not_undo_a_soc_change(run):
+    firmware, inverter = run("1p_lv", {268: 40 << 8 | 20})
+    firmware.wait_for("Time of Use 1 Gen SoC", 40)
+    firmware.change_during_read(inverter, 268, lambda: firmware.number("Time of Use 1 SoC", 50))
+    firmware.number("Time of Use 1 Gen SoC", 60)
+    firmware.wait_until(lambda: len(inverter.writes) == 2)
+    assert inverter.registers[268] == 60 << 8 | 50
+
+
+
 def test_time_of_use_soc_keeps_the_other_byte(run):
     firmware, inverter = run("1p_lv", {268: 40 << 8 | 20})
     firmware.wait_for("Time of Use 1 Gen SoC", 40)

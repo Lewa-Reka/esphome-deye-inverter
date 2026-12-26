@@ -605,6 +605,9 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
@@ -614,6 +617,7 @@ number:
         App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -630,6 +634,9 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
@@ -639,6 +646,7 @@ number:
         App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -655,6 +663,9 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
@@ -664,6 +675,7 @@ number:
         App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -680,6 +692,9 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
@@ -689,6 +704,7 @@ number:
         App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -705,6 +721,9 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
@@ -714,6 +733,7 @@ number:
         App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller
@@ -730,6 +750,9 @@ number:
     mode: box
     icon: "mdi:file-cog"
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
     write_lambda: |-
       ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
@@ -739,6 +762,7 @@ number:
         App.scheduler.set_timeout(item, 500, [item, current]() { item->publish_state(current); });
         return {};
       }
+      ${func_remember_write}
       return x;
 
   - platform: modbus_controller

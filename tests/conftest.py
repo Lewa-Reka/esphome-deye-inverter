@@ -118,6 +118,14 @@ class Firmware:
     def switch(self, name, on):
         self._command("switch_command", name, on)
 
+    def change_during_read(self, inverter, register, change):
+        def act():
+            change()
+            time.sleep(0.3)
+
+        inverter.on_read[register] = act
+        self.wait_until(lambda: inverter.writes, lambda: "the change was not written")
+
     def number(self, name, value):
         self._command("number_command", name, value)
 
