@@ -50,7 +50,7 @@ jobs:
                 - '.github/workflows/ci.yaml'
                 - 'pv_inverter/packages/*.yaml'
                 - 'pv_inverter/shared/**/*.yaml'
-                - 'tests/{conftest,test_snapshot}.py'
+                - 'tests/!(test_1p_lv|test_3p_lv|test_3p_hv).py'
                 - 'tests/sim/**'
                 - 'tests/host/base.yaml'
               - 'pv_inverter/packages/deye_hybrid_1p/**/*.yaml'
@@ -97,6 +97,7 @@ jobs:
             image:
               - '.github/workflows/ci.yaml'
               - 'tools/ai-agent/{Dockerfile,Dockerfile.dockerignore,requirements.txt}'
+              - 'tools/**/!(test_*).py'
 
   simulate:
     name: Simulating ${{ matrix.family }}
