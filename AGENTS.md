@@ -9,7 +9,7 @@ ESPHome YAML packages that expose Deye hybrid inverters to Home Assistant over M
 - `pv_inverter/`: the packages. Read `pv_inverter/AGENTS.md` before editing.
 - `docs/firmware/`: what differs between inverter models and firmware versions. Read the file for the affected family before changing any register, and update it in the same PR.
 - `docs/modbus_communication_protocols/`: vendor protocol documents.
-- `tests/`: configurations built by CI, with dummy secrets.
+- `tests/`: configurations built by CI, and simulation tests. Read `tests/AGENTS.md` before editing.
 
 ## Rules
 
@@ -26,6 +26,8 @@ ESPHome YAML packages that expose Deye hybrid inverters to Home Assistant over M
 - Do not weaken safe mode (`set_safe_modbus_registers`) or the locks on grid settings.
 
 ## Validate
+
+Run the simulation tests (`tests/AGENTS.md`) after any YAML change.
 
 Compare the output with the same run on `main`: only the entities you meant to change may differ. CI compiles `deye_hybrid_1p_lv` and `deye_hybrid_3p_hv`.
 

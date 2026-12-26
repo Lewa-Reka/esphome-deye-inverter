@@ -1,0 +1,55 @@
+# Copyright 2025 Lewa-Reka <lewareka.yt@gmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import pytest
+
+AC_POWER_RATIO, BATTERY_CURRENT = 54, 191
+TIME_OF_USE, TIME_OF_USE_1 = 248, 274
+
+
+@pytest.mark.parametrize(("ratio", "expected"), [(10, 12.0), (0, 1.2)])
+def test_battery_current_scale_follows_register_54(run, ratio, expected):
+    firmware, _ = run("1p_lv", {AC_POWER_RATIO: ratio, BATTERY_CURRENT: 120})
+    firmware.wait_for("Battery Current", expected)
+    assert firmware.history["Battery Current"] == [pytest.approx(expected)]
+
+
+def test_time_of_use_switch_keeps_the_other_bits(run):
+    firmware, inverter = run("1p_lv", {TIME_OF_USE: 0b1_0101_0100})
+    firmware.wait_for("Time of Use Tuesday", True)
+    firmware.switch("Time of Use", True)
+    firmware.wait_until(lambda: inverter.writes)
+    assert inverter.writes == [(TIME_OF_USE, 0b1_0101_0101)]
+
+
+def test_charge_switch_keeps_the_sell_bit(run):
+    firmware, inverter = run("1p_lv", {TIME_OF_USE_1: 0b100_0001})
+    firmware.wait_for("Time of Use 1 Charge Enable", True)
+    firmware.switch("Time of Use 1 Charge Enable", False)
+    firmware.wait_until(lambda: inverter.writes)
+    assert inverter.writes == [(TIME_OF_USE_1, 0b100_0000)]
+
+
+@pytest.mark.xfail(strict=True, reason="a number entity starts at 0, so its isnan() guard never holds")
+def test_shared_register_is_not_written_before_it_was_read(run):
+    firmware, inverter = run("1p_lv", silent=True)
+    firmware.switch("Time of Use", True)
+    firmware.settle()
+    assert inverter.writes == []
+
+
+@pytest.mark.xfail(strict=True, reason="#169")
+def test_total_energy_bought_accepts_a_first_reading_above_1000_kwh(run):
+    firmware, _ = run("1p_lv", {78: 18216, 80: 0})
+    firmware.wait_for("Total Energy Bought", 1821.6, timeout=8)
