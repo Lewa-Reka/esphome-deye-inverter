@@ -12,11 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Every entity of every family for one fixed set of registers.
-
-A changed scale, address or name shows up as a difference. After an intended change run
-`UPDATE_SNAPSHOTS=1 pytest tests/test_snapshot.py` and review the diff."""
-
 import json
 import os
 from pathlib import Path

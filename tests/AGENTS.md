@@ -2,17 +2,20 @@
 
 The packages are compiled for Linux (ESPHome `host` platform) and talk to a simulated inverter over a virtual serial port. The test plays Home Assistant over the ESPHome API.
 
-Run: `uvx --with pytest --from esphome python -m pytest tests`. Needs `g++`.
+Run: `uvx --with pytest --from esphome python -m pytest tests`. Needs `g++`. Add `-k 1p_lv`, `-k 3p_lv` or `-k 3p_hv` for one family; the three can run in parallel.
 
 - `*.yaml` in this folder: configurations compiled for ESP32 by `build-ci.yaml`.
 - `host/`: the same families for Linux. `base.yaml` removes only what Linux does not have.
 - `sim/inverter.py`: registers, recorded reads and writes, faults (`silent`, `broken_crc`, `rejected`).
-- `conftest.py`: `run(family, registers)` starts both sides and returns `(firmware, inverter)`.
+- `sim/inverter.py` takes `fill` for registers that are not set; `writes` also holds rejected ones.
+- `conftest.py`: `run(family, registers)` starts both sides and returns `(firmware, inverter)`. A crash of the firmware fails the test with its log.
 - `snapshots/`: every entity for one fixed set of registers.
 
 ## What the build changes
 
-The copy that is compiled has no `board_diagnostic.yaml` (it needs WiFi) and refreshes template entities every second. Safe mode starts after 3 s. Everything else is the shipped code.
+- No `board_diagnostic.yaml`, because it needs WiFi.
+- Modbus polling and template entities refresh every second, and safe mode starts after 3 s, so that tests are short. Timing and bus load are therefore not covered.
+- Out-of-range access to strings and containers stops the program (`_GLIBCXX_ASSERTIONS`), and `char` is unsigned as on the ESP32.
 
 ## Rules
 
@@ -22,4 +25,4 @@ The copy that is compiled has no `board_diagnostic.yaml` (it needs WiFi) and ref
 - Do not delete or skip a test to make a change pass.
 - Assert on `inverter.writes` for anything that writes: the exact registers, nothing more.
 - Update snapshots only for an intended change (`UPDATE_SNAPSHOTS=1`) and list the changed entities in the PR.
-- Undefined C++ conversions, memory, WiFi, timing and RS485 differ from a real ESP32 and are not covered.
+- Undefined C++ conversions, memory limits, WiFi and RS485 differ from a real ESP32 and are not covered.

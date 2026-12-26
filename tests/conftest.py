@@ -12,9 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Builds the packages for Linux and runs them against a simulated inverter."""
-
 import asyncio
+import fcntl
 import shutil
 import subprocess
 import threading
@@ -36,8 +35,6 @@ TIMEOUT = 20
 
 
 class Firmware:
-    """The compiled firmware of one family, with Home Assistant's side of the API."""
-
     def __init__(self, family, program, serial, home):
         self.family, self.program, self.serial, self.home = family, program, serial, home
         self.states = {}
@@ -63,13 +60,18 @@ class Firmware:
         self._loop.call_soon_threadsafe(self._loop.stop)
         self._thread.join()
 
+    def assert_running(self):
+        code = self._process.poll()
+        if code is not None:
+            raise RuntimeError(f"the firmware crashed with code {code}:\n{Path(self._log.name).read_text()[-2000:]}")
+
     def _run(self, coroutine):
         return asyncio.run_coroutine_threadsafe(coroutine, self._loop).result(TIMEOUT)
 
     def connect(self):
         deadline = time.monotonic() + TIMEOUT
         while True:
-            assert self._process.poll() is None, f"the firmware stopped, see {self._log.name}"
+            self.assert_running()
             try:
                 return self._run(self._connect())
             except aioesphomeapi.APIConnectionError:
@@ -90,7 +92,9 @@ class Firmware:
         def on_state(state):
             info = STATE_TYPE_TO_INFO_TYPE.get(type(state))
             name = names.get((info, state.device_id, state.key))
-            if name and not getattr(state, "missing_state", False):
+            if name and getattr(state, "missing_state", False):
+                self.states.pop(name, None)
+            elif name:
                 value = value_of(state)
                 self.states[name] = value
                 self.history.setdefault(name, []).append(value)
@@ -103,13 +107,13 @@ class Firmware:
             self._client = None
 
     def wait_for(self, name, expected=None, timeout=TIMEOUT):
-        """Wait until the entity has a value, or the expected value, and return it."""
         assert name in self._entities, f"no entity {name!r}"
-        return wait_until(
-            lambda: name in self.states and (expected is None or self.states[name] == pytest.approx(expected)),
-            lambda: f"{name} is {self.states.get(name, 'unknown')}, expected {expected}",
-            timeout,
-        ) and self.states[name]
+
+        def reached():
+            value = self.states.get(name)
+            return value is not None and (expected is None or value == pytest.approx(expected))
+
+        self.wait_until(reached, lambda: f"{name} is {self.states.get(name, 'unknown')}, expected {expected}", timeout)
 
     def switch(self, name, on):
         self._command("switch_command", name, on)
@@ -125,21 +129,25 @@ class Firmware:
 
         self._run(send())
 
-    @staticmethod
-    def wait_until(condition, message="timed out", timeout=TIMEOUT):
-        return wait_until(condition, lambda: message, timeout)
+    def wait_until(self, condition, message=lambda: "timed out", timeout=TIMEOUT):
+        deadline = time.monotonic() + timeout
+        while not condition():
+            self.assert_running()
+            assert time.monotonic() < deadline, message()
+            time.sleep(0.05)
 
     def settle(self, quiet=2.5):
-        """Wait until no entity has changed for `quiet` seconds and return all states."""
         seen, start = {}, time.monotonic()
         since = start
         while time.monotonic() - since < quiet:
+            self.assert_running()
             assert time.monotonic() - start < TIMEOUT, f"still changing: {changed}"
-            if seen != self.states:
-                changed = {n: v for n, v in self.states.items() if seen.get(n) != v}
-                seen, since = dict(self.states), time.monotonic()
+            current = dict(self.states)
+            if seen != current:
+                changed = {name for name in current if seen.get(name) != current[name]}
+                seen, since = current, time.monotonic()
             time.sleep(0.1)
-        return seen
+        return {name: seen.get(name) for name in self._entities}
 
 
 def value_of(state):
@@ -148,16 +156,7 @@ def value_of(state):
     return None if state.state != state.state else state.state
 
 
-def wait_until(condition, message, timeout=TIMEOUT):
-    deadline = time.monotonic() + timeout
-    while not condition():
-        assert time.monotonic() < deadline, message()
-        time.sleep(0.05)
-    return True
-
-
 def refresh_templates_every_second(package):
-    """Template entities refresh once a minute by default, which is too slow for a test."""
     lines, section, template = [], "", False
     for line in package.read_text(encoding="utf-8-sig").splitlines():
         if line and line[0].isalpha():
@@ -201,10 +200,12 @@ def firmware_of():
 
 @pytest.fixture
 def run(firmware_of, tmp_path):
-    """run(family, registers) starts both sides and returns (firmware, inverter)."""
     running = []
 
     def start(family, registers=None, connect=True, silent=False, fill=lambda address: 0):
+        lock = open(f"/tmp/deye-test-{family}.lock", "w")
+        running.append(lock.close)
+        fcntl.flock(lock, fcntl.LOCK_EX)
         program, serial = firmware_of(family)
         inverter = Inverter(str(serial), registers, fill=fill)
         inverter.silent = silent

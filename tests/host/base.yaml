@@ -21,7 +21,14 @@ substitutions:
   uart_port: /dev/null
   api_port: "6053"
   update_interval: 1s
+  grid_settings_update_interval: 1s
   safe_mode_delay: 3s
+
+esphome:
+  platformio_options:
+    build_flags:
+      - -D_GLIBCXX_ASSERTIONS
+      - -funsigned-char
 
 host:
 

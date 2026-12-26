@@ -14,15 +14,16 @@
 
 import pytest
 
-SAFE_WRITES = {108: 140, 143: 12000, 142: 1, 145: 1, 179: 0}
+SAFE_WRITES = [(108, 140), (143, 12000), (142, 1), (145, 1), (179, 0)]
 
 
 def test_safe_mode_writes_the_defaults_after_home_assistant_disconnects(run):
     firmware, inverter = run("3p_lv", {108: 200, 143: 5000, 142: 0, 145: 0, 179: 1})
     firmware.wait_for("Maximum Battery Charge Current", 200)
     firmware.disconnect()
-    firmware.wait_until(lambda: len(inverter.writes) >= len(SAFE_WRITES), "safe mode wrote nothing")
-    assert dict(inverter.writes) == SAFE_WRITES
+    firmware.wait_until(lambda: len(inverter.writes) >= len(SAFE_WRITES), lambda: f"safe mode wrote {inverter.writes}")
+    firmware.settle()
+    assert inverter.writes == SAFE_WRITES
 
 
 def test_safe_mode_stays_off_when_home_assistant_returns(run):
@@ -43,7 +44,7 @@ def test_grid_peak_shaving_keeps_the_other_bits(run):
     assert inverter.writes == [(178, 0x2A18)]
 
 
-@pytest.mark.xfail(strict=True, reason="a number entity starts at 0, so its isnan() guard never holds")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="a number entity starts at 0, so its isnan() guard never holds")
 def test_shared_register_is_not_written_before_it_was_read(run):
     firmware, inverter = run("3p_lv", silent=True)
     firmware.switch("Grid Peak Shaving Enable", True)
@@ -60,3 +61,22 @@ def test_values_return_after_communication_was_lost(run):
     assert firmware.states["Battery"] == 50
     inverter.broken_crc = False
     firmware.wait_for("Battery", 60)
+
+
+def test_grid_settings_are_not_written_while_locked(run):
+    firmware, inverter = run("3p_lv", {185: 2530, 365: 0})
+    firmware.wait_for("Grid Voltage High", 253)
+    firmware.number("Grid Voltage High", 260)
+    firmware.switch("P(U) Enable", True)
+    firmware.settle()
+    assert inverter.writes == []
+
+
+def test_grid_settings_are_written_after_unlocking(run):
+    firmware, inverter = run("3p_lv", {185: 2530})
+    firmware.wait_for("Grid Voltage High", 253)
+    firmware.switch("Allow Changes (AT YOUR OWN RISK)", True)
+    firmware.wait_for("Allow Changes (AT YOUR OWN RISK)", True)
+    firmware.number("Grid Voltage High", 260)
+    firmware.wait_until(lambda: inverter.writes)
+    assert inverter.writes == [(185, 2600)]

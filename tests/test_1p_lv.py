@@ -15,6 +15,7 @@
 import pytest
 
 AC_POWER_RATIO, BATTERY_CURRENT = 54, 191
+GENERATOR_SIGNALS = 195
 TIME_OF_USE, TIME_OF_USE_1 = 248, 274
 
 
@@ -23,6 +24,22 @@ def test_battery_current_scale_follows_register_54(run, ratio, expected):
     firmware, _ = run("1p_lv", {AC_POWER_RATIO: ratio, BATTERY_CURRENT: 120})
     firmware.wait_for("Battery Current", expected)
     assert firmware.history["Battery Current"] == [pytest.approx(expected)]
+
+
+@pytest.mark.parametrize(
+    ("raw", "relay", "switch", "power"),
+    [
+        (0x000, "Disconnected (Not attached)", "Power Off", "Not Generating"),
+        (0x111, "Closed (Actuation)", "Power On", "Generating"),
+        (0x013, "Running & Closed", "Power On", "Not Generating"),
+    ],
+)
+def test_generator_signals_are_decoded_from_register_195(run, raw, relay, switch, power):
+    firmware, _ = run("1p_lv", {GENERATOR_SIGNALS: raw})
+    states = firmware.settle()
+    assert states["Generator Relay Status"] == relay
+    assert states["Generator Switch Signal"] == switch
+    assert states["Generator Power Signal"] == power
 
 
 def test_time_of_use_switch_keeps_the_other_bits(run):
@@ -41,7 +58,7 @@ def test_charge_switch_keeps_the_sell_bit(run):
     assert inverter.writes == [(TIME_OF_USE_1, 0b100_0000)]
 
 
-@pytest.mark.xfail(strict=True, reason="a number entity starts at 0, so its isnan() guard never holds")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="a number entity starts at 0, so its isnan() guard never holds")
 def test_shared_register_is_not_written_before_it_was_read(run):
     firmware, inverter = run("1p_lv", silent=True)
     firmware.switch("Time of Use", True)
@@ -49,7 +66,7 @@ def test_shared_register_is_not_written_before_it_was_read(run):
     assert inverter.writes == []
 
 
-@pytest.mark.xfail(strict=True, reason="#169")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#169")
 def test_total_energy_bought_accepts_a_first_reading_above_1000_kwh(run):
     firmware, _ = run("1p_lv", {78: 18216, 80: 0})
     firmware.wait_for("Total Energy Bought", 1821.6, timeout=8)

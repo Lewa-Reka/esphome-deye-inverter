@@ -12,8 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""A Deye inverter on the other end of a virtual serial line (Modbus RTU)."""
-
 import os
 import select
 import struct
@@ -34,8 +32,6 @@ def crc16(data):
 
 
 class Inverter:
-    """`fill` gives the value of registers that were not set. `rejected` answers with a Modbus error."""
-
     def __init__(self, port, registers=None, address=1, fill=lambda address: 0):
         self.port = port
         self.address = address
@@ -74,6 +70,8 @@ class Inverter:
             buffer += os.read(self._master, 512)
             while request := self._take(buffer):
                 buffer = buffer[len(request):]
+                if request[0] != self.address:
+                    continue
                 reply = self._answer(request[:-2])
                 if self.silent:
                     continue
@@ -91,14 +89,15 @@ class Inverter:
     def _answer(self, request):
         function, start, value = struct.unpack(">BHH", request[1:6])
         addresses = [start] if function == WRITE_ONE else range(start, start + value)
+        words = [value] if function == WRITE_ONE else struct.unpack(f">{len(request[7:]) // 2}H", request[7:])
+        if function in (WRITE_ONE, WRITE_MANY):
+            self.writes.extend(zip(addresses, words))
         if function not in (READ, WRITE_ONE, WRITE_MANY) or self.rejected.intersection(addresses):
             return bytes([self.address, function | 0x80, ILLEGAL_ADDRESS])
         if function == READ:
             self.reads.append((start, value))
             words = [self.registers.get(a, self.fill(a)) for a in addresses]
             return bytes([self.address, READ, 2 * value]) + struct.pack(f">{value}H", *words)
-        words = [value] if function == WRITE_ONE else struct.unpack(f">{value}H", request[7:])
         if not self.silent:
             self.registers.update(zip(addresses, words))
-        self.writes.extend(zip(addresses, words))
         return request[:6]
