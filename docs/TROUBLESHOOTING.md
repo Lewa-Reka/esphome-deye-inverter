@@ -25,6 +25,7 @@
    - Verify inverter is powered and responsive
    - Check for electromagnetic interference near RS485 cables
    - Ensure proper grounding of RS485 converter
+   - 1P Total Energy Bought accepts its first reading as is. Later, a lower value or a jump of 1000 kWh or more is ignored for up to one hour
 
 ## Debug Mode
 
