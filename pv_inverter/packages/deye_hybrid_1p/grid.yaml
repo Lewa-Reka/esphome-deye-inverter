@@ -203,7 +203,7 @@ sensor:
         id(last_update_time) = now;
         return calculated_value;
       }
-      if (isnan(id(last_total_energy_bought)) || (calculated_value >= id(last_total_energy_bought) && calculated_value < id(last_total_energy_bought) + 1000.0)) {
+      if (id(last_update_time) == 0 || (calculated_value >= id(last_total_energy_bought) && calculated_value < id(last_total_energy_bought) + 1000.0)) {
         id(last_total_energy_bought) = calculated_value;
         id(last_update_time) = now;
         return calculated_value;

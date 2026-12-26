@@ -238,10 +238,10 @@
  "Total Battery Charge": 478420.0,
  "Total Battery Discharge": 491527.0,
  "Total Consumption": 563618.0,
- "Total Energy Bought": null,
+ "Total Energy Bought": 524296.0,
  "Total Energy Sold": 537403.0,
  "Total Generator Production": 622601.0,
- "Total Losses": null,
+ "Total Losses": 694692.0,
  "Total PV Production": 635709.0,
  "Zero Export Power": 206.0
 }
