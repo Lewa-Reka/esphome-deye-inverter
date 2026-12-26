@@ -5,7 +5,7 @@ substitutions:
     return ESPTime {.minute = minutes, .hour = hours};
   func_time_to_int: "return x.hour * 100 + x.minute;"
   bit_rmw_write: |-
-    if (std::isnan(raw->state)) {
+    if (!raw->has_state()) {
       ESP_LOGW("deye", "%s: register not read yet, write skipped", item->get_name().c_str());
       return {};
     }
@@ -1016,6 +1016,13 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
+    write_lambda: |-
+      ${func_require_first_read}
+      ${func_remember_write}
+      return x;
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -1029,6 +1036,13 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
+    write_lambda: |-
+      ${func_require_first_read}
+      ${func_remember_write}
+      return x;
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -1042,6 +1056,13 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
+    write_lambda: |-
+      ${func_require_first_read}
+      ${func_remember_write}
+      return x;
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -1055,6 +1076,13 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
+    write_lambda: |-
+      ${func_require_first_read}
+      ${func_remember_write}
+      return x;
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -1068,6 +1096,13 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
+    write_lambda: |-
+      ${func_require_first_read}
+      ${func_remember_write}
+      return x;
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -1081,6 +1116,13 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
+    write_lambda: |-
+      ${func_require_first_read}
+      ${func_remember_write}
+      return x;
 
   - platform: modbus_controller
     use_write_multiple: true
@@ -1094,6 +1136,13 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    lambda: |-
+      ${func_keep_recent_write}
+      return x;
+    write_lambda: |-
+      ${func_require_first_read}
+      ${func_remember_write}
+      return x;
   - platform: modbus_controller
     use_write_multiple: true
     name: "Time of Use 1 Start Raw"
@@ -1353,9 +1402,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    lambda: "return (int)x & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return (int)x & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_1_gen_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t gen = (uint16_t)id(time_of_use_1_gen_soc).state;
       return (gen << 8) | ((uint8_t)x);
 
@@ -1372,9 +1424,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    lambda: "return ((int)x >> 8) & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return ((int)x >> 8) & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_1_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t batt = (uint16_t)id(time_of_use_1_soc).state;
       return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
@@ -1391,9 +1446,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    lambda: "return (int)x & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return (int)x & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_2_gen_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t gen = (uint16_t)id(time_of_use_2_gen_soc).state;
       return (gen << 8) | ((uint8_t)x);
 
@@ -1410,9 +1468,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    lambda: "return ((int)x >> 8) & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return ((int)x >> 8) & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_2_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t batt = (uint16_t)id(time_of_use_2_soc).state;
       return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
@@ -1429,9 +1490,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    lambda: "return (int)x & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return (int)x & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_3_gen_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t gen = (uint16_t)id(time_of_use_3_gen_soc).state;
       return (gen << 8) | ((uint8_t)x);
 
@@ -1448,9 +1512,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    lambda: "return ((int)x >> 8) & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return ((int)x >> 8) & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_3_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t batt = (uint16_t)id(time_of_use_3_soc).state;
       return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
@@ -1467,9 +1534,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    lambda: "return (int)x & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return (int)x & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_4_gen_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t gen = (uint16_t)id(time_of_use_4_gen_soc).state;
       return (gen << 8) | ((uint8_t)x);
 
@@ -1486,9 +1556,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    lambda: "return ((int)x >> 8) & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return ((int)x >> 8) & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_4_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t batt = (uint16_t)id(time_of_use_4_soc).state;
       return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
@@ -1505,9 +1578,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    lambda: "return (int)x & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return (int)x & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_5_gen_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t gen = (uint16_t)id(time_of_use_5_gen_soc).state;
       return (gen << 8) | ((uint8_t)x);
 
@@ -1524,9 +1600,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    lambda: "return ((int)x >> 8) & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return ((int)x >> 8) & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_5_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t batt = (uint16_t)id(time_of_use_5_soc).state;
       return (((uint8_t)x) << 8) | (batt & 0x00FF);
 
@@ -1543,9 +1622,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:battery-clock"
-    lambda: "return (int)x & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return (int)x & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_6_gen_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t gen = (uint16_t)id(time_of_use_6_gen_soc).state;
       return (gen << 8) | ((uint8_t)x);
 
@@ -1562,9 +1644,12 @@ number:
     value_type: U_WORD
     mode: box
     icon: "mdi:generator-stationary"
-    lambda: "return ((int)x >> 8) & 0x00FF;"
+    lambda: |-
+      ${func_keep_recent_write}
+      return ((int)x >> 8) & 0x00FF;
     write_lambda: |-
-      if (isnan(id(time_of_use_6_soc).state)) return {};
+      ${func_require_first_read}
+      ${func_remember_write}
       uint16_t batt = (uint16_t)id(time_of_use_6_soc).state;
       return (((uint8_t)x) << 8) | (batt & 0x00FF);
 

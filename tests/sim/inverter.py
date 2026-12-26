@@ -41,6 +41,7 @@ class Inverter:
         self.silent = False
         self.broken_crc = False
         self.reads = []
+        self.on_read = {}
         self.writes = []
         self._stop = threading.Event()
 
@@ -97,7 +98,10 @@ class Inverter:
         if function == READ:
             self.reads.append((start, value))
             words = [self.registers.get(a, self.fill(a)) for a in addresses]
-            return bytes([self.address, READ, 2 * value]) + struct.pack(f">{value}H", *words)
+            reply = bytes([self.address, READ, 2 * value]) + struct.pack(f">{value}H", *words)
+            for register in self.on_read.keys() & set(addresses):
+                self.on_read.pop(register)()
+            return reply
         if not self.silent:
             self.registers.update(zip(addresses, words))
         return request[:6]
