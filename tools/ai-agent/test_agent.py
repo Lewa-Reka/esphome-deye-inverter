@@ -18,6 +18,7 @@ pytest.importorskip("defusedxml")
 import attachments
 import collect
 import drafts
+import gates
 import evaluate
 import github
 import patch
@@ -25,10 +26,12 @@ import policy
 import publish
 import pull
 import report
+import reviewing
 import verify
 
 SCRIPT = Path(__file__).parents[2] / "ai-agent"
 MARK = "<!-- lewa-reka-ai-agent:x -->"
+COMMITTED = {"createCommitOnBranch": {"commit": {"oid": "pushed"}}}
 
 
 def node(author="user", body="text", reacted=False, kind="User", **more):
@@ -44,10 +47,12 @@ def remark(*messages, name="R1", resolved=False):
     return {"id": name, "isResolved": resolved, "path": "a.yaml", "line": 3, "comments": {"nodes": [m | {"reactionGroups": None} for m in messages]}}
 
 
-def build(first, *comments, kind="issue", labels=(), closed=False, branch="feature", reviews=(), commits=1, head="HEAD"):
+def build(first, *comments, kind="issue", labels=(), closed=False, branch="feature", reviews=(), rounds=0, fork=False, head="HEAD", verdict=None, draft=False, issue=None):
     top = first | {"id": "T", "number": 7, "title": "t", "url": "u", "updatedAt": "2026-01-04", "closed": closed,
                    "labels": {"nodes": [{"name": name} for name in labels]}, "comments": {"nodes": list(comments)},
-                   "headRefName": branch, "headRefOid": head, "commits": {"totalCount": commits}, "reviewThreads": {"nodes": list(reviews)}}
+                   "headRefName": branch, "headRefOid": head, "commits": {"nodes": [{"commit": {"committedDate": "2026-01-02", "messageHeadline": h}} for h in ["x", *[github.REVISION] * rounds]]}, "isDraft": draft, "isCrossRepository": fork,
+                   "closingIssuesReferences": {"nodes": [{"number": issue}] if issue else []},
+                   "reviews": {"nodes": [node("lewa-reka-ai-agent", f"<!-- lewa-reka-ai-agent:review:{head}:{verdict} -->", kind="Bot")] if verdict else []}, "reviewThreads": {"nodes": list(reviews)}}
     return github.thread(kind, top)
 
 
@@ -56,11 +61,12 @@ def build(first, *comments, kind="issue", labels=(), closed=False, branch="featu
     [
         ([node()], [], "agent"),
         ([node(reacted=True)], [], "nobody"),
-        ([node(), node("Lewa-Reka")], [], "reporter"),
+        ([node(), node("Lewa-Reka")], [], "agent"),
+        ([node(), node("Lewa-Reka", reacted=True)], [], "nobody"),
         ([node(), node("Lewa-Reka", "/agent look at this")], [], "agent"),
         ([node(), node("Lewa-Reka"), node("other")], [], "agent"),
         ([node(reacted=True), node("sourcery-ai", kind="Bot")], [], "nobody"),
-        ([node(), node("Lewa-Reka"), node("sourcery-ai", kind="Bot")], [], "reporter"),
+        ([node(), node("Lewa-Reka"), node("sourcery-ai", kind="Bot")], [], "agent"),
         ([node(reacted=True), agent_comment()], ["needs-maintainer"], "maintainer"),
         ([node(reacted=True), agent_comment(), node("Lewa-Reka", "option 1")], ["needs-maintainer"], "agent"),
         ([node(reacted=True), agent_comment(), node("Lewa-Reka", "option 1", reacted=True)], ["needs-maintainer"], "maintainer"),
@@ -472,7 +478,7 @@ def test_only_real_changes_are_taken_and_line_endings_stay(tree):
 
 @pytest.mark.parametrize(
     "path",
-    ["tests/conftest.py", "docs/AGENTS.md", "ai-agent", ".github/w.yml", "tests/sim/inverter.py", "AGENTS.md", "pv_inverter/x.py", "tools/entity_diff.py", "docs/new.pdf"],
+    ["tests/conftest.py", "tests/host/base.yaml", "docs/AGENTS.md", "ai-agent", ".github/w.yml", "tests/sim/inverter.py", "AGENTS.md", "pv_inverter/x.py", "tools/entity_diff.py", "docs/new.pdf"],
 )
 def test_other_files_are_refused(tree, path):
     (tree / path).parent.mkdir(parents=True, exist_ok=True)
@@ -517,7 +523,7 @@ def test_an_untouched_tree_is_no_change(tree):
         (["pv_inverter/packages/deye_hybrid_3p/grid.yaml"], ["3p_hv", "3p_lv"]),
         (["pv_inverter/packages/deye_hybrid_3p/_hv.yaml"], ["3p_hv"]),
         (["pv_inverter/packages/init.yaml"], ["1p_lv", "3p_hv", "3p_lv"]),
-        (["docs/a.md", "pv-inverter.yaml"], []),
+        (["docs/a.md", "pv-inverter.yaml", "ai-agent", "tools/x.py", ".github/w.yml", "pv_inverter/AGENTS.md"], []),
     ],
 )
 def test_the_families_follow_the_paths(paths, expected):
@@ -586,7 +592,7 @@ def hub(judged, tmp_path, monkeypatch):
 
         monkeypatch.setattr(github, "app_token", lambda permissions: "token")
         monkeypatch.setattr(github, "request", request)
-        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append(("GRAPHQL", next(n for n in ("createCommit", "removeLabels", "labels(first", "addReaction") if n in query), v)) or {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append(("GRAPHQL", next(n for n in ("createCommit", "removeLabels", "labels(first", "addReaction") if n in query), v)) or COMMITTED | {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
         return calls
 
     return ready
@@ -630,19 +636,74 @@ def mine(*reviews, comments=(), **more):
     return build(node("lewa-reka-ai-agent", "Text\n\nRefs #169\n\nMore", kind="Bot"), *comments, kind="pull_request", branch="agent/169-x", reviews=reviews, **more)
 
 
+def theirs(*reviews, comments=(), author="mallory", **more):
+    return build(node(author), *comments, kind="pull_request", branch="agent/169-x", reviews=reviews, **more)
+
+
+SHA = "abcdef1"
+
+
+@pytest.mark.parametrize(
+    ("found", "step"),
+    [
+        (mine(), "review"),
+        (mine(remark(SOURCERY)), "revise"),
+        (mine(remark(SOURCERY, resolved=True)), "review"),
+        (mine(remark(SOURCERY, agent_comment())), "review"),
+        (mine(remark(node("lewa-reka-ai-agent", f"wrong {github.FINDING}", kind="Bot")), verdict="changes", head=SHA), "revise"),
+        (mine(remark(SOURCERY), rounds=3), None),
+        (mine(verdict="pass", head=SHA), "merge"),
+        (mine(verdict="changes", head=SHA), None),
+        (mine(verdict="pass", head=SHA, labels=["needs-maintainer"]), None),
+        (theirs(), "review"),
+        (theirs(verdict="pass", head=SHA), None),
+        (theirs(remark(SOURCERY), verdict="pass", head=SHA), "review"),
+        (theirs(remark(SOURCERY, agent_comment()), verdict="pass", head=SHA), None),
+        (theirs(remark(SOURCERY, node("mallory", "done")), verdict="pass", head=SHA), None),
+        (theirs(remark(SOURCERY, node("Lewa-Reka", "make it optional")), verdict="pass", head=SHA), "review"),
+        (theirs(comments=[node("other", "why?")], verdict="pass", head=SHA), "review"),
+        (theirs(comments=[node("other", "why?"), node("Lewa-Reka", "make it optional")], verdict="pass", head=SHA), "review"),
+        (theirs(comments=[node("Lewa-Reka", "make it optional", reacted=True)], verdict="pass", head=SHA), None),
+        (theirs(remark(SOURCERY), author="Lewa-Reka", verdict="pass", head=SHA), "revise"),
+        (theirs(remark(node("lewa-reka-ai-agent", f"wrong {github.FINDING}", kind="Bot")), author="Lewa-Reka", verdict="changes", head=SHA), "revise"),
+        (theirs(remark(SOURCERY, node("Lewa-Reka", "leave it")), author="Lewa-Reka", verdict="pass", head=SHA), "merge"),
+        (theirs(remark(SOURCERY, agent_comment(), node("Lewa-Reka", "option 1")), author="Lewa-Reka", verdict="pass", head=SHA), "revise"),
+        (theirs(author="Lewa-Reka", labels=["needs-maintainer"]), "review"),
+        (theirs(author="Lewa-Reka", labels=["needs-maintainer"], verdict="pass", head=SHA), None),
+        (theirs(author="Lewa-Reka", draft=True), None),
+        (theirs(remark(SOURCERY), author="Lewa-Reka", fork=True), "review"),
+        (theirs(comments=[node("Lewa-Reka", "note")], author="Lewa-Reka", verdict="pass", head=SHA), "merge"),
+        (theirs(draft=True), None),
+    ],
+)
+def test_the_next_step_for_a_pull_request(found, step):
+    assert github.next_step(found) == step
+
+
+def test_a_stranger_cannot_fake_a_review():
+    found = theirs()
+    fake = build(node("mallory"), kind="pull_request", head=SHA)
+    assert found["pull"]["verdicts"] == {} and fake["pull"]["verdicts"] == {}
+    raw = node("lewa-reka-ai-agent", f"<!-- lewa-reka-ai-agent:review:{SHA}:pass -->")
+    assert not github.is_agent(raw["author"])
+
+
 @pytest.mark.parametrize(
     ("found", "expected"),
     [
-        (mine(), "nobody"),
+        (mine(), "agent"),
+        (mine(verdict="pass", head="abcdef1"), "agent"),
+        (mine(verdict="ask", head="abcdef1"), "maintainer"),
         (mine(remark(SOURCERY)), "agent"),
-        (mine(remark(SOURCERY, resolved=True)), "nobody"),
-        (mine(remark(SOURCERY, agent_comment())), "nobody"),
         (mine(remark(SOURCERY, agent_comment(), node("Lewa-Reka", "do it"))), "agent"),
         (mine(comments=[node("Lewa-Reka", "please change")]), "agent"),
-        (mine(remark(SOURCERY), commits=4), "maintainer"),
+        (mine(remark(SOURCERY), rounds=3), "maintainer"),
         (mine(remark(SOURCERY), labels=["needs-maintainer"]), "maintainer"),
         (mine(remark(SOURCERY, agent_comment(), node("Lewa-Reka", "option 1")), labels=["needs-maintainer"]), "agent"),
-        (build(node("mallory"), kind="pull_request", branch="agent/169-x", reviews=[remark(SOURCERY)]), "agent"),
+        (theirs(), "agent"),
+        (theirs(verdict="pass", head="abcdef1"), "author"),
+        (theirs(verdict="pass", head="abcdef1", labels=["needs-maintainer"]), "maintainer"),
+        (theirs(draft=True), "author"),
     ],
 )
 def test_who_answers_remarks(found, expected):
@@ -667,16 +728,17 @@ def revised(tree, tmp_path, monkeypatch):
     monkeypatch.setattr(drafts, "STATE", tmp_path / "state")
     monkeypatch.setattr(pull, "JOB", tmp_path / "job")
 
-    def go(*replies, now=None, comments=()):
-        found = mine(remark(SOURCERY), remark(SOURCERY, name="R2"), comments=comments, head=head)
+    def go(*replies, now=None, comments=(), own=True):
+        kind = mine if own else lambda *r, **more: theirs(*r, author="Lewa-Reka", **more)
+        found = kind(remark(SOURCERY), remark(SOURCERY, name="R2"), comments=comments, head=head)
         items = [{key: item[key] for key in ("type", "id", "last", "where")} for item in github.remarks(found)]
-        drafts.begin(found, base, review={"head": head, "branch": "agent/169-x", "issue": 169, "kind": "issue", "items": items})
+        drafts.begin(found, base, remarks={"head": head, "branch": "agent/169-x", "issue": 169, "kind": "issue", "mine": own, "items": items})
         drafts.keep(7, "revise", CHANGE | {"title": "docs: say it better", "replies": [dict(zip(("number", "verdict", "text"), r)) for r in replies]})
         monkeypatch.setattr(github, "app_token", lambda permissions: "token")
         monkeypatch.setattr(github, "one_thread", lambda *a: now or found)
         monkeypatch.setattr(github, "request", lambda path, token, data=None, method=None: calls.append(("REST", path, data)))
         names = ("createCommit", "ThreadReply", "resolveReviewThread", "addComment", "addReaction", "addLabels", "removeLabels", "labels(first")
-        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or COMMITTED | {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
         return calls
 
     go.head = head
@@ -714,6 +776,28 @@ def test_false_or_missing_answers_go_back(revised, replies, text):
         pull.check("7")
 
 
+def test_a_pull_request_of_the_maintainer_keeps_its_text_and_its_other_files(revised, tree, capsys):
+    calls = revised((1, "fixed", "Done."), (2, "left", "Change line 3 of ci.yaml."), own=False)
+    (tree / "docs/a.md").write_bytes(b"better\n")
+    pull.check("7")
+    pull.update_pull("7")
+    assert "REST" not in [c[0] for c in calls]
+    commit = next(c[1]["input"] for c in calls if c[0] == "createCommit")
+    assert [a["path"] for a in commit["fileChanges"]["additions"]] == ["docs/a.md"]
+    assert [c[1]["id"] for c in calls if c[0] == "resolveReviewThread"] == ["R1"] and "addLabels" in [c[0] for c in calls]
+
+
+def test_the_maintainers_own_changes_in_closed_files_do_not_block(tree, tmp_path, monkeypatch):
+    git = lambda *args: subprocess.run(["git", "-C", str(patch.CLONE), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout.strip()
+    for root in (patch.CLONE, tree):
+        (root / "ai-agent").write_text("changed by the maintainer\n")
+    git("commit", "-qam", "change")
+    assert patch.collect(tree, "HEAD", may_be_empty=True) == {}
+    (tree / "ai-agent").write_text("changed by the agent\n")
+    with pytest.raises(patch.Rejected, match="ai-agent"):
+        patch.collect(tree, "HEAD", may_be_empty=True)
+
+
 def test_new_commits_stop_the_update(revised):
     calls = revised((1, "declined", "No."), (2, "declined", "No."), now=mine(head="other"))
     pull.check("7")
@@ -743,11 +827,303 @@ def test_a_bad_text_opens_nothing(hub):
     assert calls == []
 
 
+FILE = {"filename": "pv_inverter/packages/deye_hybrid_1p/grid.yaml", "status": "modified", "additions": 3, "deletions": 1, "patch": "+x"}
+BODY = "## What and why\n\nText\n\n## Breaking changes\n\nnone\n\n---\n*footer*"
+PASS = {"verdict": "pass", "take_over": False, "summary": "s", "findings": [], "replies": [], "doubt": ""}
+
+
+def changed(name, field, **more):
+    return {"1P LV": NO_DIFF | {"changed": {name: {field: [1, 2]}}, "templates": []} | more}
+
+
+GOOD_DIFF = changed("sensor: A", "lambda", templates=["sensor: A"])
+
+
+def gate(body=BODY, file=FILE, diff=GOOD_DIFF, proof=("t",), **review):
+    return gates.reasons(body, [FILE | file], {"diff": diff, "proof": list(proof)}, PASS | review)
+
+
+def test_a_small_proven_change_passes_all_gates():
+    assert gate() == []
+    assert gates.reasons(BODY, [FILE | {"filename": "docs/a.md", "additions": 9}], {"diff": {}, "proof": []}, PASS) == []
+
+
+@pytest.mark.parametrize(
+    ("case", "text"),
+    [
+        ({"verdict": "ask"}, "ended with `ask`"),
+        ({"doubt": "maybe"}, "doubt: maybe"),
+        ({"findings": [{"severity": "blocking"}]}, "blocking finding"),
+        ({"file": {"filename": ".github/workflows/ci.yaml"}}, "only be changed by you"),
+        ({"file": {"filename": "tests/conftest.py"}}, "only be changed by you"),
+        ({"file": {"filename": "tests/host/3p_lv.yaml"}}, "what the tests build"),
+        ({"file": {"filename": "docs/AGENTS.md"}}, "only be changed by you"),
+        ({"file": {"filename": "docs/a.md", "status": "removed"}}, "is removed"),
+        ({"file": {"additions": 200}}, "changed lines"),
+        ({"diff": None}, "not valid"),
+        ({"proof": ()}, "no test fails"),
+        ({"diff": changed("sensor: A", "filters")}, "needs evidence from an inverter"),
+        ({"diff": changed("sensor: A", "address")}, "needs evidence from an inverter"),
+        ({"diff": changed("number: A", "write_lambda", writes_changed=["number: A"])}, "what is written changes"),
+        ({"diff": {"1P LV": NO_DIFF | {"removed": ["sensor: A"], "templates": []}}}, "is removed"),
+        ({"diff": {"1P LV": NO_DIFF | {"renamed": {"sensor: A": "sensor: B"}, "templates": []}}}, "is renamed"),
+        ({"diff": {"1P LV": NO_DIFF | {"new_clashes": {"248": ["a", "b"]}, "templates": []}}}, "two writers"),
+        ({"diff": {"1P LV": NO_DIFF | {"settings": {"esphome.min_version": [1, 2]}, "templates": []}}}, "`esphome.min_version` changes"),
+        ({"body": BODY.replace("none", "The values jump.")}, "users will notice: The values jump."),
+        ({"file": {"patch": "+ set_safe_modbus_registers"}}, "protected topic: safe mode"),
+        ({"body": BODY.replace("Text", "Unlocks the grid settings")}, "protected topic: grid settings"),
+    ],
+)
+def test_each_gate_stops_the_merge(case, text):
+    found = gate(**case)
+    assert any(text in reason for reason in found), found
+
+
+def check(name="CI result", status="completed", conclusion="success"):
+    return {"name": name, "status": status, "conclusion": conclusion}
+
+
+def test_checks_are_waited_for():
+    assert gates.unfinished([]) == ["CI result"]
+    assert gates.unfinished([check(), check("Sourcery review", "in_progress", None)]) == ["Sourcery review"]
+    assert gates.unfinished([check(), check("x", conclusion="skipped")]) == []
+    assert gates.failed([check(), check("a", conclusion="failure"), check("b", conclusion="skipped")]) == ["a"]
+
+
+@pytest.fixture
+def merging(tmp_path, monkeypatch):
+    monkeypatch.setattr(drafts, "STATE", tmp_path)
+    calls = []
+
+    def go(found, checks=(check(),), files=(FILE,), mergeable=True, base="main", reviewed=SHA, **review):
+        drafts.begin(found, "base", pull={"head": reviewed, "items": [], "mine": github.is_mine(found), "ours": github.is_ours(found)}, evidence={"diff": GOOD_DIFF, "proof": ["t"]})
+        drafts.keep(7, "review", PASS | review)
+
+        def request(path, token, data=None, method=None):
+            calls.append((method or "GET", path.split("esphome-deye-inverter")[1], data))
+            if "check-runs" in path:
+                return {"check_runs": list(checks)}
+            return list(files) if "/files" in path else {"mergeable": mergeable, "base": {"ref": base}}
+
+        names = ("addComment", "addLabels", "labels(first")
+        monkeypatch.setattr(github, "app_token", lambda permissions: "token")
+        monkeypatch.setattr(github, "one_thread", lambda token, kind, number: found if kind == "pull_request" else build(node()))
+        monkeypatch.setattr(github, "open_threads", lambda token: [])
+        monkeypatch.setattr(github, "request", request)
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        reviewing.merge("7")
+        return calls
+
+    return go
+
+
+def own(**more):
+    found = mine(verdict="pass", head=SHA, **more)
+    found["messages"][0]["body"] = BODY
+    return found
+
+
+def test_a_certain_change_is_merged_at_the_reviewed_commit(merging):
+    calls = merging(own())
+    assert ("PUT", "/pulls/7/merge", {"sha": SHA, "merge_method": "squash"}) in calls
+    assert ("DELETE", "/git/refs/heads/agent/169-x", None) in calls
+    assert "nobody has tried it on an inverter" in next(c[1]["body"] for c in calls if c[0] == "addComment")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [{"checks": [check(conclusion="failure")]}, {"mergeable": False}, {"base": "other"}, {"doubt": "maybe"}, {"files": [FILE | {"filename": "ai-agent"}]}],
+)
+def test_an_uncertain_change_is_left_with_the_reasons(merging, case):
+    calls = merging(own(), **case)
+    assert not [c for c in calls if c[0] == "PUT"]
+    assert "@Lewa-Reka, please merge it" in next(c[1]["body"] for c in calls if c[0] == "addComment") and "addLabels" in [c[0] for c in calls]
+
+
+def of_the_maintainer(**more):
+    found = theirs(author="Lewa-Reka", verdict="pass", head=SHA, **more)
+    found["messages"][0]["body"] = BODY
+    return found
+
+
+def test_a_certain_change_of_the_maintainer_is_merged_but_the_branch_stays(merging):
+    calls = merging(of_the_maintainer())
+    assert "PUT" in [c[0] for c in calls] and "DELETE" not in [c[0] for c in calls]
+
+
+def test_an_uncertain_change_of_the_maintainer_is_only_reported(merging, capsys):
+    calls = merging(of_the_maintainer(), files=[FILE | {"filename": "ai-agent"}])
+    assert {c[0] for c in calls} == {"GET"} and "only be changed by you" in capsys.readouterr().out
+
+
+def test_running_checks_are_not_a_reason_to_ask(merging, capsys):
+    calls = merging(own(), checks=[check(status="in_progress", conclusion=None)])
+    assert {c[0] for c in calls} == {"GET"} and "waits for: CI result" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("found", [theirs(verdict="pass", head=SHA), theirs(author="Lewa-Reka", verdict="pass", head=SHA, fork=True), mine(head=SHA), mine(remark(SOURCERY), verdict="pass", head=SHA)])
+def test_nothing_else_is_ever_merged(merging, found):
+    assert merging(found) == []
+
+
+def test_a_commit_after_the_review_is_not_merged(merging):
+    assert merging(own(), reviewed="0000000") == []
+
+
+@pytest.fixture
+def reviewed(tree, tmp_path, monkeypatch):
+    clone, calls = patch.CLONE, []
+    git = lambda *args: subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout.strip()
+    base = git("rev-parse", "HEAD")
+    (clone / "docs/a.md").write_bytes(b"text\nmore\n")
+    git("commit", "-qam", "change")
+    head = git("rev-parse", "HEAD")
+    monkeypatch.setattr(drafts, "STATE", tmp_path / "state")
+
+    def go(found, **review):
+        found = found(head=head)
+        items = [{key: item[key] for key in ("type", "id", "last", "where")} for item in github.remarks(found)]
+        drafts.begin(found, base, pull={"head": head, "items": items, "mine": github.is_mine(found), "ours": github.is_ours(found)})
+        drafts.keep(7, "review", PASS | review)
+        names = ("ThreadReply", "addComment", "addReaction", "addLabels", "labels(first")
+        monkeypatch.setattr(github, "app_token", lambda permissions: "token")
+        monkeypatch.setattr(github, "one_thread", lambda *a: found)
+        monkeypatch.setattr(github, "request", lambda path, token, data=None, method=None: calls.append(("REST", path.split("inverter")[1], data)))
+        monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append((next(n for n in names if n in query), v)) or {"repository": {"labels": {"nodes": [{"id": "L", "name": "needs-maintainer"}]}}})
+        reviewing.check("7")
+        reviewing.publish_review("7")
+        return calls, head
+
+    return go
+
+
+def test_findings_go_to_their_lines_and_the_rest_into_the_text(reviewed):
+    findings = [{"path": "docs/a.md", "line": 2, "severity": "blocking", "text": "wrong"}, {"path": "docs/a.md", "line": 99, "severity": "minor", "text": "elsewhere"}]
+    calls, head = reviewed(theirs, verdict="changes", findings=findings)
+    data = next(c[2] for c in calls if c[0] == "REST")
+    assert data["event"] == "COMMENT" and data["commit_id"] == head and f"review:{head}:changes" in data["body"]
+    assert [(c["path"], c["line"]) for c in data["comments"]] == [("docs/a.md", 2)] and "elsewhere" in data["body"]
+    assert "addLabels" not in [c[0] for c in calls]
+
+
+def test_remarks_of_others_get_an_answer_but_no_change(reviewed):
+    calls, _ = reviewed(lambda head: theirs(remark(SOURCERY), head=head), verdict="changes", replies=[{"number": 1, "verdict": "wrong", "text": "Line 3 checks it."}])
+    assert next(v["body"] for name, v in (c for c in calls if len(c) == 2) if name == "ThreadReply").startswith("This remark does not hold. Line 3")
+    assert "addLabels" not in [c[0] for c in calls]
+
+
+def test_a_good_pull_request_of_a_stranger_waits_for_the_maintainer(reviewed):
+    calls, _ = reviewed(theirs)
+    assert "addLabels" in [c[0] for c in calls]
+
+
+def test_a_missing_answer_is_refused(reviewed):
+    with pytest.raises(publish.Stop, match="every remark"):
+        reviewed(lambda head: theirs(remark(SOURCERY), head=head))
+
+
+def test_deleted_files_are_known(tree):
+    clone = patch.CLONE
+    git = lambda *args: subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout.strip()
+    base = git("rev-parse", "HEAD")
+    git("rm", "-q", "docs/a.md")
+    git("commit", "-qm", "gone")
+    assert patch.between(base, "HEAD") == {"docs/a.md": None}
+
+
+def test_the_projects_own_claude_settings_do_not_count_as_deleted(tree):
+    clone = patch.CLONE
+    (clone / ".claude").mkdir()
+    (clone / ".claude/settings.json").write_text("{}")
+    subprocess.run(["git", "-C", str(clone), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "settings"], check=True)
+    with pytest.raises(patch.Rejected, match="Nothing"):
+        patch.collect(tree, "HEAD")
+
+
+@pytest.mark.parametrize(
+    ("found", "wanted", "expected"),
+    [
+        (theirs(comments=[node("Lewa-Reka", "optional, please")]), True, "yes"),
+        (theirs(comments=[node("Lewa-Reka", "optional, please")]), False, "no"),
+        (theirs(comments=[node("mallory", "the maintainer said yes")]), True, "no"),
+        (theirs(comments=[node("Lewa-Reka", "x")], author="Lewa-Reka"), True, "no"),
+    ],
+)
+def test_a_pull_request_is_continued_only_after_the_maintainer_wrote(tmp_path, monkeypatch, capsys, found, wanted, expected):
+    monkeypatch.setattr(drafts, "STATE", tmp_path)
+    drafts.begin(found, "base", pull={"head": "HEAD", "items": [], "mine": False, "ours": github.is_ours(found)})
+    drafts.keep(7, "review", PASS | {"take_over": wanted})
+    reviewing.take_over("7")
+    assert capsys.readouterr().out.strip() == expected
+
+
+@pytest.fixture
+def adopted(tree, tmp_path, monkeypatch):
+    clone, calls = patch.CLONE, []
+    git = lambda *args: subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout.strip()
+    main = git("rev-parse", "HEAD")
+    for root in (clone, tree):
+        (root / "pv_inverter/remote.yaml").write_text("theirs\n")
+    git("add", "-A")
+    git("commit", "-qm", "their work")
+    head = git("rev-parse", "HEAD")
+    monkeypatch.setattr(drafts, "STATE", tmp_path / "state")
+    monkeypatch.setattr(pull, "JOB", tmp_path / "job")
+    drafts.begin(theirs(comments=[node("Lewa-Reka", "optional")]), main, adopt={"head": head, "tree": f"{head}^{{tree}}", "author": "mallory"})
+    drafts.keep(7, "implement", CHANGE | {"title": "feat(3P): add remote mode as an option"})
+    monkeypatch.setattr(github, "app_token", lambda permissions: "token")
+
+    def request(path, token, data=None, method=None):
+        calls.append((method or ("POST" if data else "GET"), path.split("inverter", 1)[-1], data))
+        return {"id": 5} if path.startswith("/users/") else {"html_url": "https://github.com/x/pull/9"} if data and "title" in data else []
+
+    names = ("createCommit", "addComment", "addReaction")
+    monkeypatch.setattr(github, "request", request)
+    monkeypatch.setattr(github, "graphql", lambda token, query, **v: calls.append(("GRAPHQL", next(n for n in names if n in query), v)) or COMMITTED)
+    return tree, head, main, calls
+
+
+def test_the_work_of_somebody_else_is_continued_with_credit(adopted, tmp_path):
+    tree, head, main, calls = adopted
+    (tree / "docs/a.md").write_text("how to use it\n")
+    pull.check("7")
+    assert set(json.loads((drafts.folder(7) / "patch.json").read_text())) == {"pv_inverter/remote.yaml", "docs/a.md"}
+    (drafts.folder(7) / "results.json").write_text(json.dumps({"proof": ["t::x"], "diff": {}}))
+    pull.open_pull("7")
+    steps = [(c[0], c[1]) for c in calls if c[0] != "GET"]
+    assert steps == [("POST", "/git/refs"), ("GRAPHQL", "createCommit"), ("GRAPHQL", "createCommit"), ("POST", "/pulls"), ("GRAPHQL", "addComment"), ("GRAPHQL", "addReaction")]
+    assert calls[[c[1] for c in calls].index("/git/refs")][2]["sha"] == main
+    first, second = [c[2]["input"] for c in calls if c[1] == "createCommit"]
+    assert first["expectedHeadOid"] == main and [a["path"] for a in first["fileChanges"]["additions"]] == ["pv_inverter/remote.yaml"]
+    assert "Co-authored-by: mallory <5+mallory@users.noreply.github.com>" in first["message"]["body"]
+    assert second["expectedHeadOid"] == "pushed" and [a["path"] for a in second["fileChanges"]["additions"]] == ["docs/a.md"]
+    assert "Continues #7 by @mallory" in next(c[2]["body"] for c in calls if c[1] == "/pulls")
+
+
+def test_continuing_without_a_change_is_refused(adopted):
+    with pytest.raises(publish.Stop, match="Nothing"):
+        pull.check("7")
+
+
+def test_the_work_of_somebody_else_is_never_merged_alone(merging, monkeypatch):
+    monkeypatch.setattr(github, "linked", lambda *a: theirs())
+    calls = merging(own())
+    assert "PUT" not in [c[0] for c in calls] and "work of somebody else" in next(c[1]["body"] for c in calls if c[0] == "addComment")
+
+
 STUB = """#!/bin/bash
 echo "$*" >>"$LOG"
 case "$*" in
     *"collect.py 76"*) echo fix ;;
     *"collect.py 77"*) echo revise ;;
+    *"collect.py 78"*) echo "review sonnet 1p_lv" ;;
+    *"collect.py 79"*) echo merge ;;
+    *"publish.py kind 78"*) echo review ;;
+    *"publish.py take-over"*) echo "${TAKE:-no}" ;;
+    *"publish.py review"*) echo "REVIEWED" >>"$LOG" ;;
+    *"publish.py merge"*) echo "MERGE" >>"$LOG" ;;
+    *"publish.py evidence"*) cat >/dev/null; echo "what a program found" ;;
     *"publish.py update"*) echo "UPDATED" >>"$LOG" ;;
     *"publish.py ready"*) echo "${READY:-no}" ;;
     *"publish.py check"*) echo 1p_lv ;;
@@ -939,3 +1315,33 @@ def test_remarks_on_an_own_pull_request_are_worked_in(start):
     assert "agent.sh" not in log and "UPDATED" not in log
     _, log, _ = start("--ask", "77", answers="s\n")
     assert "agent.sh revise" in log and "UPDATED" not in log
+
+
+def test_a_pull_request_is_reviewed_and_then_merged_if_allowed(start):
+    _, log, decisions = start("78")
+    assert log.index("verify.py 78 entities") < log.index("NOTE what a program found") < log.index("agent.sh review sonnet") < log.index("REVIEWED") < log.index("MERGE")
+    assert "verify.py 78 main 1p_lv" in log and "verify.py 78 change" not in log and decisions[0]["outcome"] == "reviewed"
+    _, log, _ = start("--ask", "78", answers="s\n")
+    assert "REVIEWED" not in log and "MERGE" not in log
+    _, log, _ = start("--dry-run", "78")
+    assert "agent.sh" not in log
+
+
+def test_a_reviewed_pull_request_needs_no_session(start):
+    _, log, _ = start("79")
+    assert "agent.sh" not in log and "MERGE" in log
+    _, log, _ = start("--dry-run", "79")
+    assert "MERGE" not in log
+
+
+def test_a_stored_review_is_published_without_a_new_session(start):
+    _, log, _ = start("review", "78", answers="p\n")
+    assert "agent.sh" not in log and "REVIEWED" in log
+
+
+def test_a_wanted_pull_request_is_continued_on_an_own_branch(start):
+    _, log, _ = start("78", TAKE="yes")
+    assert log.index("REVIEWED") < log.index("collect.py 78 adopt") < log.index("agent.sh implement") < log.index("verify.py 78 change") < log.index("OPENED")
+    assert "MERGE" not in log
+    _, log, _ = start("--ask", "78", TAKE="yes", answers="p\ns\n")
+    assert "agent.sh implement" in log and "OPENED" not in log

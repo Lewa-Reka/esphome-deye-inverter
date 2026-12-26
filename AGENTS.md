@@ -26,6 +26,8 @@ ESPHome YAML packages that expose Deye hybrid inverters to Home Assistant over M
 - Flash or OTA a device only when the user explicitly asks.
 - Do not weaken safe mode (`set_safe_modbus_registers`) or the locks on grid settings.
 
+- `.claude/settings.json` keeps Claude Code in this folder. Do not loosen it to get a task done; ask the maintainer.
+
 ## Validate
 
 Run the simulation tests (`tests/AGENTS.md`) after any YAML change.

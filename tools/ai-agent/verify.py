@@ -9,8 +9,8 @@ from pathlib import Path
 from defusedxml import ElementTree
 
 import patch
-
-STATE = Path("/state/jobs")
+from drafts import folder as kept
+from drafts import staged
 
 
 def outcomes(report):
@@ -28,7 +28,7 @@ def functions(text):
 def new_tests(commit, changes):
     known, found = patch.committed(commit), []
     for path, content in changes.items():
-        if path.startswith("tests/test_") and path != "tests/test_snapshot.py":
+        if content is not None and path.startswith("tests/test_") and path != "tests/test_snapshot.py":
             old = functions(patch.before(commit, path)) if path in known else {}
             found += [f"{path}::{name}" for name, code in functions(base64.b64decode(content)).items() if old.get(name) != code]
     return found
@@ -59,7 +59,7 @@ def entities(commit, changes):
 
 def main():
     number, side, family = sys.argv[1:]
-    folder = STATE / str(int(number))
+    folder = staged(number) if staged(number).exists() else kept(number)
     commit, changes = (folder / "commit").read_text(), json.loads((folder / "patch.json").read_text())
     found = entities(commit, changes) if side == "entities" else tests(family, commit, changes, "tests/" if side == "main" else "")
     print("\n" + json.dumps({"side": side, "family": family} | found, default=str))

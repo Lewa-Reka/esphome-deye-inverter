@@ -21,9 +21,14 @@ x-base: &base
   mem_limit: 4g
   pids_limit: 512
 
+x-locked: &locked
+  <<: *base
+  read_only: true
+  tmpfs: ["/tmp:mode=1777,size=256m", "/home/agent:uid=1000,gid=1000,size=256m"]
+
 services:
   collect:
-    <<: *base
+    <<: *locked
     build:
       context: ../..
       dockerfile: tools/ai-agent/Dockerfile
@@ -34,7 +39,7 @@ services:
     volumes: ["state:/state", "job:/job"]
 
   agent:
-    <<: *base
+    <<: *locked
     command: ["bash", "/opt/ai-agent/agent.sh"]
     networks: [inside]
     depends_on: [proxy]
@@ -60,19 +65,19 @@ services:
     volumes: ["state:/state:ro"]
 
   store:
-    <<: *base
+    <<: *locked
     command: ["python", "/opt/ai-agent/publish.py"]
     network_mode: none
     volumes: ["state:/state", "job:/job:ro"]
 
   show:
-    <<: *base
+    <<: *locked
     command: ["python", "/opt/ai-agent/publish.py"]
     network_mode: none
     volumes: ["state:/state:ro"]
 
   publish:
-    <<: *base
+    <<: *locked
     command: ["python", "/opt/ai-agent/publish.py"]
     networks: [outside]
     environment: [AGENT_APP_ID]
@@ -80,8 +85,8 @@ services:
     volumes: ["state:/state:ro"]
 
   proxy:
-    <<: *base
-    command: ["tinyproxy", "-d", "-c", "/opt/ai-agent/proxy.conf"]
+    <<: *locked
+    command: ["squid", "-N", "-f", "/opt/ai-agent/proxy.conf"]
     networks: [inside, outside]
 
 networks:

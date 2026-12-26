@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
+    "deny": [
+      "Bash",
+      "PowerShell",
+      "Agent",
+      "Workflow",
+      "SendMessage",
+      "RemoteTrigger",
+      "CronCreate",
+      "mcp__*",
+      "Read(//run/**)",
+      "Read(//proc/**)",
+      "Read(//etc/**)",
+      "Read(~/.claude/**)",
+      "Edit(//opt/**)",
+      "Edit(//etc/**)",
+      "Edit(**/.claude/**)",
+      "Edit(**/.github/**)",
+      "Edit(**/AGENTS.md)",
+      "Edit(**/CLAUDE.md)"
+    ]
+  },
+  "disableAllHooks": true,
+  "allowManagedHooksOnly": true,
+  "disableSkillShellExecution": true,
+  "disableBundledSkills": true,
+  "disableClaudeAiConnectors": true,
+  "enableAllProjectMcpServers": false,
+  "allowManagedMcpServersOnly": true,
+  "allowedMcpServers": [],
+  "disableWorkflows": true,
+  "disableRemoteControl": true,
+  "autoMemoryEnabled": false
+}

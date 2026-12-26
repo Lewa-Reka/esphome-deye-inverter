@@ -166,6 +166,8 @@ def main():
             decide(number)
         elif command == "text":
             print(draft(number)["comment"])
+        elif command == "kind":
+            print("review" if (drafts.folder(number) / "pull.json").exists() else "answer")
         elif command == "proposed":
             print("yes" if draft(number)["action"] == "propose_fix" else "no")
         elif command == "ready":
@@ -174,6 +176,11 @@ def main():
             import pull
 
             {"check": pull.check, "entities": lambda n: pull.declared(n, pull.results_in(sys.stdin)), "judge": lambda n: pull.judge(n, sys.stdin), "preview": pull.preview, "pull": pull.open_pull, "update": pull.update_pull}[command](number)
+        elif command in ("evidence", "check-review", "preview-review", "review", "merge", "take-over"):
+            import reviewing
+
+            {"evidence": lambda n: reviewing.evidence(n, sys.stdin), "check-review": reviewing.check, "preview-review": reviewing.preview,
+             "review": reviewing.publish_review, "merge": reviewing.merge, "take-over": reviewing.take_over}[command](number)
         elif command == "publish":
             publish(number, sys.stdin.read())
     except Stop as stop:

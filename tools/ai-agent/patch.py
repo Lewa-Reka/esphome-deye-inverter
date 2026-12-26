@@ -4,12 +4,16 @@ import subprocess
 from pathlib import Path
 
 CLONE = Path("/state/repo")
-ALLOWED = re.compile(r"pv_inverter/.+\.yaml|pv-inverter[\w.-]*\.yaml|docs/.+\.md|tests/test_\w+\.py|tests/snapshots/\w+\.json")
+ALLOWED = re.compile(r"pv_inverter/.+\.yaml|pv-inverter[\w.-]*\.yaml|docs/.+\.md|tests/test_\w+\.py|tests/snapshots/\w+\.json|tests/(?:host/[13]p_\w+|deye_hybrid_\w+)\.yaml")
 LARGEST = 400_000
 
 
 class Rejected(Exception):
     pass
+
+
+def may_change(path):
+    return ALLOWED.fullmatch(path) is not None and ".." not in path and not path.endswith(("AGENTS.md", "CLAUDE.md"))
 
 
 def git(*args):
@@ -30,7 +34,7 @@ def before(commit, path):
 
 
 def ours(path, base):
-    return path in ("THREAD.md", "NOTE.md", "REVIEW.md", "CHANGE.diff") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
+    return path in ("THREAD.md", "NOTE.md", "REVIEW.md", "CHANGE.diff", "PULL.md", "EVIDENCE.md") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
 
 
 def keep_line_endings(old, new):
@@ -46,7 +50,7 @@ def marks_in(text):
     return len(re.findall(r"\b(?:skip|skipif|xfail|importorskip)\b", text))
 
 
-def collect(tree, commit):
+def collect(tree, commit, may_be_empty=False):
     base, changes, wrong = committed(commit), {}, []
     seen = set()
     for file in sorted(tree.rglob("*")):
@@ -65,7 +69,7 @@ def collect(tree, commit):
         new, old = file.read_bytes(), before(commit, path) if path in base else None
         if new == old:
             continue
-        if not ALLOWED.fullmatch(path) or ".." in path or path.endswith(("AGENTS.md", "CLAUDE.md")):
+        if not may_change(path):
             wrong.append(f"{path} may not be changed")
             continue
         try:
@@ -85,10 +89,10 @@ def collect(tree, commit):
                 if marks_in(text) > marks_in(old.decode()):
                     wrong.append(f"{path} skips more tests than before")
         changes[path] = base64.b64encode(new).decode()
-    wrong += [f"{path} was deleted" for path in base if path not in seen]
+    wrong += [f"{path} was deleted" for path in base if path not in seen and not ours(path, base)]
     if wrong:
         raise Rejected("These changes are not allowed. Undo them:\n" + "\n".join(f"- {line}" for line in wrong[:20]))
-    if not changes:
+    if not changes and not may_be_empty:
         raise Rejected("Nothing was changed.")
     return changes
 
@@ -97,9 +101,27 @@ def changed(base, head):
     return [path for path in git("diff", "--name-only", "--no-renames", "-z", base, head).decode().split("\0") if path]
 
 
+def between(base, head):
+    there = committed(head)
+    return {path: base64.b64encode(before(head, path)).decode() if there.get(path) in ("100644", "100755") else None for path in changed(base, head)}
+
+
+def shown_lines(diff):
+    found, path, line = set(), None, 0
+    for text in diff.splitlines():
+        if text.startswith("+++ "):
+            path = text[6:] if text.startswith("+++ b/") else None
+        elif text.startswith("@@"):
+            line = int(re.match(r"@@ -\S+ \+(\d+)", text)[1])
+        elif text[:1] in ("+", " ") and path:
+            found.add((path, line))
+            line += 1
+    return found
+
+
 def difference(base, head, changes):
     known, there = committed(base), committed(head)
-    want = {path: base64.b64decode(content) for path, content in changes.items()}
+    want = {path: None if content is None else base64.b64decode(content) for path, content in changes.items()}
     want |= {path: before(base, path) if path in known else None for path in changed(base, head) if path not in changes}
     is_new = {path: content for path, content in want.items() if content != (before(head, path) if path in there else None)}
     return {path: base64.b64encode(content).decode() for path, content in is_new.items() if content is not None}, [path for path, content in is_new.items() if content is None]
@@ -108,7 +130,7 @@ def difference(base, head, changes):
 def families(paths):
     found = set()
     for path in paths:
-        if path.startswith("docs/") or path.startswith("pv-inverter"):
+        if not path.startswith(("pv_inverter/", "tests/")) or path.endswith(".md"):
             continue
         if "1p" in path:
             found.add("1p_lv")
@@ -126,5 +148,8 @@ def write(tree, commit, changes, only=""):
     subprocess.run(["tar", "x", "-C", str(tree)], input=archive, check=True)
     for path, content in changes.items():
         if path.startswith(("pv_inverter/", "tests/")) and path.startswith(only):
+            if content is None:
+                (tree / path).unlink(missing_ok=True)
+                continue
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(base64.b64decode(content))

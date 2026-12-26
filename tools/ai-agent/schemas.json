@@ -150,7 +150,7 @@
               "type": "integer"
             },
             "verdict": {
-              "enum": ["fixed", "declined", "ask"]
+              "enum": ["fixed", "declined", "left", "ask"]
             },
             "text": {
               "type": "string",
@@ -205,6 +205,73 @@
           "type": "string"
         },
         "maxItems": 40
+      },
+      "doubt": {
+        "type": "string",
+        "maxLength": 800
+      }
+    }
+  },
+  "review": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["verdict", "take_over", "summary", "findings", "replies", "doubt"],
+    "properties": {
+      "verdict": {
+        "enum": ["pass", "changes", "ask"]
+      },
+      "take_over": {
+        "type": "boolean"
+      },
+      "summary": {
+        "type": "string",
+        "maxLength": 1500
+      },
+      "findings": {
+        "type": "array",
+        "maxItems": 15,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "line", "severity", "text"],
+          "properties": {
+            "path": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "line": {
+              "type": "integer"
+            },
+            "severity": {
+              "enum": ["blocking", "minor"]
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 1500
+            }
+          }
+        }
+      },
+      "replies": {
+        "type": "array",
+        "maxItems": 60,
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["number", "verdict", "text"],
+          "properties": {
+            "number": {
+              "type": "integer"
+            },
+            "verdict": {
+              "enum": ["right", "wrong", "ask"]
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 1500
+            }
+          }
+        }
       },
       "doubt": {
         "type": "string",
