@@ -16,4 +16,5 @@ The energy entities stay unknown until register 15 has been read, because a wron
 
 | Registers | Entity | Report | Missing |
 |---|---|---|---|
+| 1100-1115 | [Remote mode](../REMOTE_MODE.md) (optional package) | Reported to work on SG01HP3: [#148](https://github.com/Lewa-Reka/esphome-deye-inverter/pull/148) | MAIN version, behaviour of modes 2 and 3 and of the watchdog |
 | 216 | Battery BMS Current | Reads 10 times too high on MAIN 1077: [#165](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/165) | The same comparison on MAIN 1098 or newer |
