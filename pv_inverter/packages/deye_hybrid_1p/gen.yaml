@@ -106,8 +106,10 @@ text_sensor:
     register_type: holding
     address: 195
     response_size: 2
+    raw_encode: NONE
     icon: "mdi:electric-switch"
     lambda: |-
+      if (x.size() < 2) return std::string("N/A");
       // Join 2 bytes in one 16bits word
       uint16_t val = ((uint16_t)x[0] << 8) | x[1];
       
@@ -128,8 +130,10 @@ text_sensor:
     register_type: holding
     address: 195
     response_size: 2
+    raw_encode: NONE
     icon: "mdi:power"
     lambda: |-
+      if (x.size() < 2) return std::string("N/A");
       uint16_t val = ((uint16_t)x[0] << 8) | x[1];
       
       uint8_t state = (val >> 4) & 0x0F; 
@@ -146,8 +150,10 @@ text_sensor:
     register_type: holding
     address: 195
     response_size: 2
+    raw_encode: NONE
     icon: "mdi:lightning-bolt"
     lambda: |-
+      if (x.size() < 2) return std::string("N/A");
       uint16_t val = ((uint16_t)x[0] << 8) | x[1];
       
       uint8_t state = (val >> 8) & 0x0F; 
