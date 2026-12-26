@@ -10,12 +10,18 @@ export CLAUDE_CODE_OAUTH_TOKEN
 schema="$(python -c 'import json,sys; print(json.dumps(json.load(open("/opt/ai-agent/schemas.json"))[sys.argv[1]]))' "$skill")"
 job="${AGENT_JOB:-/job}"
 cd "$job/repo"
+tools="Read,Grep,Glob"
+allow="[]"
+if [[ "$skill" == implement ]]; then
+    tools="$tools,Edit,Write"
+    allow="$(printf '["Edit(/%s/repo/pv_inverter/**)","Edit(/%s/repo/pv-inverter*.yaml)","Edit(/%s/repo/docs/**)","Edit(/%s/repo/tests/**)"]' "$job" "$job" "$job" "$job")"
+fi
 claude -p "/$skill" \
     --model "$model" \
     --max-turns "$turns" \
-    --tools "Read,Grep,Glob" \
+    --tools "$tools" \
     --permission-mode dontAsk \
-    --settings '{"permissions":{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}' \
+    --settings "{\"permissions\":{\"allow\":$allow,\"blockReadsOutsideWorkingDirectories\":true,\"blockWritesOutsideWorkingDirectories\":true}}" \
     --setting-sources project \
     --strict-mcp-config \
     --no-session-persistence \

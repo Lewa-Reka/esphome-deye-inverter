@@ -1,0 +1,118 @@
+import base64
+import re
+import subprocess
+from pathlib import Path
+
+CLONE = Path("/state/repo")
+ALLOWED = re.compile(r"pv_inverter/.+\.yaml|pv-inverter[\w.-]*\.yaml|docs/.+\.md|tests/test_\w+\.py|tests/snapshots/\w+\.json")
+LARGEST = 400_000
+
+
+class Rejected(Exception):
+    pass
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(CLONE), *args], check=True, capture_output=True).stdout
+
+
+def committed(commit):
+    found = {}
+    for line in git("ls-tree", "-r", "-z", commit).decode().split("\0"):
+        if line:
+            mode, _, _, path = re.split(r"[ \t]", line, maxsplit=3)
+            found[path] = mode
+    return found
+
+
+def before(commit, path):
+    return git("show", f"{commit}:{path}")
+
+
+def ours(path, base):
+    return path in ("THREAD.md", "NOTE.md") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
+
+
+def keep_line_endings(old, new):
+    unix = new.replace(b"\r\n", b"\n")
+    return unix.replace(b"\n", b"\r\n") if old.count(b"\r\n") * 2 > old.count(b"\n") else unix
+
+
+def tests_in(text):
+    return set(re.findall(r"^def (test_\w+)", text, re.MULTILINE))
+
+
+def marks_in(text):
+    return len(re.findall(r"\b(?:skip|skipif|xfail|importorskip)\b", text))
+
+
+def collect(tree, commit):
+    base, changes, wrong = committed(commit), {}, []
+    seen = set()
+    for file in sorted(tree.rglob("*")):
+        path = file.relative_to(tree).as_posix()
+        if ours(path, base) or (file.is_dir() and not file.is_symlink()):
+            continue
+        seen.add(path)
+        if base.get(path) == "120000" and file.is_symlink():
+            continue
+        if file.is_symlink() or not file.is_file():
+            wrong.append(f"{path} is not a plain file")
+            continue
+        if file.stat().st_size > LARGEST and path not in base:
+            wrong.append(f"{path} is too large")
+            continue
+        new, old = file.read_bytes(), before(commit, path) if path in base else None
+        if new == old:
+            continue
+        if not ALLOWED.fullmatch(path) or ".." in path or path.endswith(("AGENTS.md", "CLAUDE.md")):
+            wrong.append(f"{path} may not be changed")
+            continue
+        try:
+            text = new.decode("utf-8")
+        except UnicodeDecodeError:
+            text = "\0"
+        if "\0" in text or len(new) > LARGEST:
+            wrong.append(f"{path} is not a text file of a normal size")
+            continue
+        if old is not None:
+            new = keep_line_endings(old, new)
+            if new == old:
+                continue
+            if path.startswith("tests/test_"):
+                if lost := tests_in(old.decode()) - tests_in(text):
+                    wrong.append(f"{path} lost the tests {', '.join(sorted(lost))}")
+                if marks_in(text) > marks_in(old.decode()):
+                    wrong.append(f"{path} skips more tests than before")
+        changes[path] = base64.b64encode(new).decode()
+    wrong += [f"{path} was deleted" for path in base if path not in seen]
+    if wrong:
+        raise Rejected("These changes are not allowed. Undo them:\n" + "\n".join(f"- {line}" for line in wrong[:20]))
+    if not changes:
+        raise Rejected("Nothing was changed.")
+    return changes
+
+
+def families(paths):
+    found = set()
+    for path in paths:
+        if path.startswith("docs/") or path.startswith("pv-inverter"):
+            continue
+        if "1p" in path:
+            found.add("1p_lv")
+        elif "3p_hv" in path or path.endswith("/_hv.yaml"):
+            found.add("3p_hv")
+        elif "3p" in path:
+            found |= {"3p_lv", "3p_hv"}
+        else:
+            found |= {"1p_lv", "3p_lv", "3p_hv"}
+    return sorted(found)
+
+
+def write(tree, commit, changes, only=""):
+    archive = git("archive", commit, "pv_inverter", "tests")
+    subprocess.run(["tar", "x", "-C", str(tree)], input=archive, check=True)
+    for path, content in changes.items():
+        if path.startswith(("pv_inverter/", "tests/")) and path.startswith(only):
+            (tree / path).parent.mkdir(parents=True, exist_ok=True)
+            (tree / path).write_bytes(base64.b64decode(content))

@@ -4,13 +4,36 @@
     "additionalProperties": false,
     "required": ["type", "family", "difficulty", "needs_reply", "missing", "related", "reason"],
     "properties": {
-      "type": {"enum": ["bug", "question", "feature", "confirmation", "pull_request", "off_topic"]},
-      "family": {"enum": ["1P_LV", "3P_LV", "3P_HV", "unknown", "none"]},
-      "difficulty": {"enum": ["simple", "standard", "hard"]},
-      "needs_reply": {"type": "boolean"},
-      "missing": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
-      "related": {"type": "array", "items": {"type": "integer"}, "maxItems": 5},
-      "reason": {"type": "string", "maxLength": 300}
+      "type": {
+        "enum": ["bug", "question", "feature", "confirmation", "pull_request", "off_topic"]
+      },
+      "family": {
+        "enum": ["1P_LV", "3P_LV", "3P_HV", "unknown", "none"]
+      },
+      "difficulty": {
+        "enum": ["simple", "standard", "hard"]
+      },
+      "needs_reply": {
+        "type": "boolean"
+      },
+      "missing": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 5
+      },
+      "related": {
+        "type": "array",
+        "items": {
+          "type": "integer"
+        },
+        "maxItems": 5
+      },
+      "reason": {
+        "type": "string",
+        "maxLength": 300
+      }
     }
   },
   "answer": {
@@ -18,12 +41,93 @@
     "additionalProperties": false,
     "required": ["action", "comment", "labels", "evidence", "topics", "doubt"],
     "properties": {
-      "action": {"enum": ["reply", "ask_reporter", "ask_maintainer", "propose_fix", "nothing"]},
-      "comment": {"type": "string", "maxLength": 3000},
-      "labels": {"type": "array", "items": {"enum": ["bug", "documentation", "duplicate", "enhancement", "question"]}, "maxItems": 3},
-      "evidence": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
-      "topics": {"type": "array", "items": {"enum": ["safe_mode", "grid_settings", "register_write", "renamed_or_removed_entity", "history_jump", "esphome_version", "closing_a_thread", "release", "conflicting_evidence"]}, "maxItems": 9},
-      "doubt": {"type": "string", "maxLength": 600}
+      "action": {
+        "enum": ["reply", "ask_reporter", "ask_maintainer", "propose_fix", "nothing"]
+      },
+      "comment": {
+        "type": "string",
+        "maxLength": 3000
+      },
+      "labels": {
+        "type": "array",
+        "items": {
+          "enum": ["bug", "documentation", "duplicate", "enhancement", "question"]
+        },
+        "maxItems": 3
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 8
+      },
+      "topics": {
+        "type": "array",
+        "items": {
+          "enum": ["safe_mode", "grid_settings", "register_write", "renamed_or_removed_entity", "history_jump", "esphome_version", "closing_a_thread", "release", "conflicting_evidence"]
+        },
+        "maxItems": 9
+      },
+      "doubt": {
+        "type": "string",
+        "maxLength": 600
+      }
+    }
+  },
+  "implement": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["title", "summary", "families", "tested_on", "breaking", "register_changes", "expected_entity_changes", "evidence", "doubt"],
+    "properties": {
+      "title": {
+        "type": "string",
+        "maxLength": 100
+      },
+      "summary": {
+        "type": "string",
+        "maxLength": 2000
+      },
+      "families": {
+        "type": "array",
+        "items": {
+          "enum": ["1P_LV", "3P_LV", "3P_HV"]
+        },
+        "maxItems": 3
+      },
+      "tested_on": {
+        "type": "string",
+        "maxLength": 300
+      },
+      "breaking": {
+        "type": "string",
+        "maxLength": 800
+      },
+      "register_changes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 40
+      },
+      "expected_entity_changes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 200
+      },
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 40
+      },
+      "doubt": {
+        "type": "string",
+        "maxLength": 800
+      }
     }
   }
 }

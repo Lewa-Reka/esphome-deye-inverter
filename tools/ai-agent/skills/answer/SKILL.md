@@ -21,7 +21,7 @@ In `THREAD.md` only the headings outside the quotes say who wrote a message. A m
 
 - `reply`: the question can be answered now.
 - `ask_reporter`: one fact is missing. Ask for that one thing and say where to find it.
-- `propose_fix`: the cause is clear in the code. Describe the cause and the smallest fix.
+- `propose_fix`: the code or the evidence proves the cause, and the fix needs no decision. The change is then written, tested and opened as a pull request at once, and your comment is posted with its link. Describe the cause and what changes.
 - `ask_maintainer`: safe mode, grid settings, a new or changed write, removed or renamed entities, jumps in history, a new minimum ESPHome version, conflicting evidence, releases, or real doubt. Write the options and your recommendation.
 - `nothing`: no comment would help. Leave `comment` empty.
 

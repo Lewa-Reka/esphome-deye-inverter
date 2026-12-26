@@ -4,11 +4,13 @@ import sys
 import time
 from pathlib import Path
 
+import drafts
 import github
 import policy
+from drafts import load
 from github import MAINTAINER, NEEDS_MAINTAINER, OWNER, REPO
 
-JOB, STATE = Path("/job"), Path("/state/jobs")
+JOB = Path("/job")
 SCHEMAS = Path(__file__).parent / "schemas.json"
 SECRET = re.compile(r"sk-ant-|gh[opsur]_[A-Za-z0-9]{20}|github_pat_|-----BEGIN|eyJ[A-Za-z0-9_-]{20}")
 MENTION = re.compile(r"(?<![\w`/])@([A-Za-z0-9][A-Za-z0-9-]*)")
@@ -42,18 +44,20 @@ def problems(comment, participants):
     return found
 
 
-def load(number, name):
-    return json.loads((STATE / str(int(number)) / f"{name}.json").read_text())
-
-
 def fits(value, schema):
     if "enum" in schema:
         return value in schema["enum"]
     if schema["type"] == "object":
         return isinstance(value, dict) and set(value) == set(schema["required"]) and all(fits(value[k], schema["properties"][k]) for k in value)
     if schema["type"] == "array":
-        return isinstance(value, list) and all(fits(item, schema["items"]) for item in value)
+        return isinstance(value, list) and len(value) <= schema.get("maxItems", 1000) and all(fits(item, schema["items"]) for item in value)
+    if schema["type"] == "string" and isinstance(value, str) and len(value) > schema.get("maxLength", 10_000):
+        return False
     return type(value) is {"string": str, "integer": int, "boolean": bool}[schema["type"]]
+
+
+def complete(skill, output):
+    return skill != "answer" or bool(output["comment"].strip()) == (output["action"] != "nothing")
 
 
 def store(number, skill, model):
@@ -62,20 +66,19 @@ def store(number, skill, model):
     except (OSError, json.JSONDecodeError):
         reply = {"is_error": True, "result": "the session left no result"}
     output = reply.get("structured_output")
-    good = not reply.get("is_error") and output is not None and fits(output, json.loads(SCHEMAS.read_text())[skill])
+    good = not reply.get("is_error") and output is not None and fits(output, json.loads(SCHEMAS.read_text())[skill]) and complete(skill, output)
     print(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": "session", "number": int(number), "skill": skill, "model": model,
                       "turns": reply.get("num_turns"), "usd": reply.get("total_cost_usd"), "ok": good}))
     if not good:
         text = str(reply.get("result") or reply.get("subtype") or "the result does not fit the schema")[:300]
         raise Stop(USED_UP if LIMIT.search(text) else FAILED, f"{skill}: {text}")
-    (STATE / str(int(number)) / f"{skill}.json").write_text(json.dumps(output))
+    drafts.keep(number, skill, output)
     if skill == "triage":
         print("reply" if output["needs_reply"] else "quiet", output["difficulty"])
 
 
 def draft(number):
-    path = STATE / str(int(number)) / "answer.json"
-    return json.loads(path.read_text()) if path.exists() else NOTHING
+    return load(number, "answer") if (drafts.folder(number) / "answer.json").exists() else NOTHING
 
 
 def show(number):
@@ -93,14 +96,14 @@ def show(number):
         print(f"doubt: {answer['doubt']}")
 
 
-def reasons_to_ask(answer, participants):
-    return policy.reasons(answer, problems(answer["comment"], participants))
+def route(answer, thread):
+    return policy.decide(answer, thread, problems(answer["comment"], {m["author"] for m in thread["messages"]}))
 
 
 def decide(number):
-    found = reasons_to_ask(draft(number), {m["author"] for m in load(number, "thread")["messages"]})
-    print("ask" if found else "publish")
-    print("; ".join(found))
+    verdict, reasons = route(draft(number), load(number, "thread"))
+    print(verdict)
+    print("; ".join(reasons))
 
 
 def label_ids(token, names):
@@ -130,9 +133,8 @@ def publish(number, text):
         raise Stop(BLOCKED, "blocked: nobody but bots wrote in this thread")
     if now["closed"]:
         raise Stop(CHANGED, "changed: the thread was closed")
-    known = {m["id"]: m["body"] for m in stored["messages"]}
-    if any(known.get(m["id"]) != m["body"] for m in now["messages"] if not m["bot"]):
-        raise Stop(CHANGED, "changed: somebody wrote or edited a message after the draft was made")
+    if drafts.fingerprint(now) != drafts.fingerprint(stored):
+        raise Stop(CHANGED, "changed: the title or a message is not the same as when the draft was made")
     marker = f"<!-- lewa-reka-ai-agent:{handled['id']} -->"
     done = any(m["bot"] and marker in m["body"] for m in now["messages"])
     if text and not done:
@@ -164,6 +166,14 @@ def main():
             decide(number)
         elif command == "text":
             print(draft(number)["comment"])
+        elif command == "proposed":
+            print("yes" if draft(number)["action"] == "propose_fix" else "no")
+        elif command == "ready":
+            print("yes" if (drafts.folder(number) / "results.json").exists() and not drafts.staged(number).exists() else "no")
+        elif command in ("check", "entities", "judge", "preview", "pull"):
+            import pull
+
+            {"check": pull.check, "entities": lambda n: pull.declared(n, pull.results_in(sys.stdin)), "judge": lambda n: pull.judge(n, sys.stdin), "preview": pull.preview, "pull": pull.open_pull}[command](number)
         elif command == "publish":
             publish(number, sys.stdin.read())
     except Stop as stop:
@@ -172,4 +182,5 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.modules["publish"] = sys.modules["__main__"]
     main()

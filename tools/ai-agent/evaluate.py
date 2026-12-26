@@ -51,12 +51,12 @@ def main():
             answer = reply.get("structured_output")
             missing = score(case, answer) if answer else list(case["facts"])
             total = totals.setdefault(model, [0, 0, 0.0, 0, 0])
-            for i, value in enumerate((len(case["facts"]) - len(missing), len(case["facts"]), reply.get("total_cost_usd") or 0, bool(answer and not publish.reasons_to_ask(answer, [])), 1)):
+            for i, value in enumerate((len(case["facts"]) - len(missing), len(case["facts"]), reply.get("total_cost_usd") or 0, bool(answer and publish.route(answer, {"kind": "issue", "title": "", "messages": []})[0] != "ask"), 1)):
                 total[i] += value
             print(f"| #{case['number']} | {model} | {len(case['facts']) - len(missing)}/{len(case['facts'])} | {', '.join(missing) or '-'} | {answer['action'] if answer else 'failed'} | "
                   f"{'yes' if answer and answer['doubt'] else 'no'} | {reply.get('num_turns')} | {reply.get('total_cost_usd') or 0:.2f} |")
     for model, (found, facts, usd, free, count) in totals.items():
-        print(f"\n{model}: {found}/{facts} facts, {usd:.2f} USD, {free} of {count} could be published by --auto")
+        print(f"\n{model}: {found}/{facts} facts, {usd:.2f} USD, {free} of {count} need no decision")
 
 
 if __name__ == "__main__":

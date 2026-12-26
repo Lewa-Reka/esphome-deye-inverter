@@ -2,4 +2,5 @@
 !pv_inverter
 !tests
 !tools/ai-agent
+!tools/entity_diff.py
 **/__pycache__

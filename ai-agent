@@ -3,22 +3,26 @@ set -euo pipefail
 
 usage() {
     cat <<'TEXT'
-./ai-agent                  draft answers for up to 5 waiting threads, then ask about each one
-./ai-agent 169 166          the same for chosen threads
-./ai-agent --dry-run [n]    only show the drafts, publish nothing
-./ai-agent --auto [n]       publish what needs no decision, leave the rest for you
-./ai-agent review [n]       ask about drafts that --auto left
-./ai-agent report           results and usage
-./ai-agent eval [model...]  compare models on closed cases (uses your Claude plan)
-./ai-agent status           what waits, and for whom (no model)
-./ai-agent build            build the container image
-./ai-agent test [args]      run the simulation tests of this folder in the container
+./ai-agent                 handle up to 5 new threads: answer, or fix and open a pull request
+./ai-agent --old           the same, older threads too
+./ai-agent 169 166         the same for chosen threads
+./ai-agent --ask [n]       ask before everything that is published
+./ai-agent --dry-run [n]   only show the drafts, publish nothing
+./ai-agent fix 169         write the change now and open the pull request
+./ai-agent review [n]      ask about drafts that were left for you
+./ai-agent status          what waits, and for whom (no model)
+./ai-agent report          results and usage
+./ai-agent eval [model]    compare models on closed cases (uses your Claude plan)
+./ai-agent build           build the container image
+./ai-agent test [args]     run the simulation tests of this folder in the container
 TEXT
 }
 
 root="$(cd "$(dirname "$0")" && pwd)"
 logs="$root/.agent"
 used_up=75
+wants_fix=76
+busy=77
 export AGENT_HOME="${AGENT_HOME:-$HOME/.config/lewa-reka-ai-agent}" AGENT_TREE="$root"
 compose() { docker compose -f "$root/tools/ai-agent/compose.yaml" --progress quiet "$@"; }
 run() { compose run --rm -T "$@" </dev/null; }
@@ -56,15 +60,101 @@ show() {
 draft() {
     local number="$1" verdict found
     echo "#$number: reading and drafting" >&2
-    run collect python /opt/ai-agent/collect.py "$number" || return 1
+    found="$(run collect python /opt/ai-agent/collect.py "$number")" || return 1
+    [[ "$found" == fix ]] && return "$wants_fix"
     found="$(session "$number" triage haiku 6)" || return $?
     read -r verdict _ <<<"$found"
     [[ "$verdict" == reply ]] || return 0
     answer "$number" sonnet
 }
 
+verify() {
+    local number="$1" results="$logs/results.txt" family
+    shift
+    : >"$results"
+    run verify python /opt/ai-agent/verify.py "$number" entities all >>"$results"
+    compose run --rm -T store python /opt/ai-agent/publish.py entities "$number" <"$results" || return 1
+    for side in change main; do
+        for family in "$@"; do
+            run verify python /opt/ai-agent/verify.py "$number" "$side" "$family" >"$logs/$side-$family.txt" &
+        done
+        [[ $# -le 2 ]] || wait
+    done
+    wait
+    for side in change main; do
+        for family in "$@"; do cat "$logs/$side-$family.txt" >>"$results"; rm "$logs/$side-$family.txt"; done
+    done
+    compose run --rm -T store python /opt/ai-agent/publish.py judge "$number" <"$results"
+}
+
+attempt() {
+    local number="$1" model="$2" code=0 families
+    echo "#$number: $model writes the change" >&2
+    session "$number" implement "$model" 80 || code=$?
+    [[ "$code" -eq "$used_up" ]] && return "$code"
+    [[ "$code" -eq 0 ]] || { echo "The session gave no valid result. Finish the change and return every field." >"$logs/note.md"; return 1; }
+    families="$(run store python /opt/ai-agent/publish.py check "$number" 2>"$logs/note.md")" || return 1
+    echo "#$number: testing ${families:-the configuration}" >&2
+    verify "$number" $families 2>"$logs/note.md" >/dev/null
+}
+
+write_change() {
+    local number="$1" model code
+    shift
+    for model in "$@"; do
+        code=0
+        attempt "$number" "$model" || code=$?
+        [[ "$code" -eq 0 ]] && return 0
+        [[ "$code" -eq "$used_up" ]] && { echo "The Claude limit is used up." >&2; return "$code"; }
+        head -n 12 "$logs/note.md" >&2
+        compose run --rm -T collect tee /job/repo/NOTE.md <"$logs/note.md" >/dev/null
+    done
+    echo "#$number: no version passed the checks" >&2
+    return 1
+}
+
+open_pull() {
+    local number="$1" edited="$2" by_itself="$3" text="$logs/comment.md" out
+    out="$(run publish python /opt/ai-agent/publish.py pull "$number")" || return 1
+    echo "$out"
+    decided "$number" pull_request "$edited" "$by_itself" change
+    [[ "$(run show python /opt/ai-agent/publish.py proposed "$number")" == yes ]] || return 0
+    run show python /opt/ai-agent/publish.py text "$number" >"$text"
+    printf '\n\n%s\n' "${out#pull request }" >>"$text"
+    compose run --rm -T publish python /opt/ai-agent/publish.py publish "$number" <"$text" || true
+}
+
+fix() {
+    local number="$1" ask="$2" choice note edited=false
+    if [[ "$(run show python /opt/ai-agent/publish.py ready "$number")" != yes ]]; then
+        run collect python /opt/ai-agent/collect.py "$number" >/dev/null || return 1
+        write_change "$number" sonnet sonnet opus || { decided "$number" failed false false change; return 1; }
+    fi
+    while true; do
+        run show python /opt/ai-agent/publish.py preview "$number" | tee "$logs/drafts/$number-pull-$(date +%Y%m%d-%H%M%S).md"
+        if [[ "$ask" == no ]]; then
+            open_pull "$number" false true
+            return
+        fi
+        read -r -p "#$number  [p]ull request  [r]edo with a note  [s]kip: " choice || choice=s
+        case "$choice" in
+            p) open_pull "$number" "$edited" false && return ;;
+            r)
+                read -r -p "Note for the agent: " note
+                NOTE="$note" run collect python /opt/ai-agent/collect.py "$number" change >/dev/null || return 1
+                edited=true
+                write_change "$number" opus opus || { decided "$number" failed true false change; return 1; }
+                ;;
+            s)
+                decided "$number" skipped "$edited" false change
+                return
+                ;;
+        esac
+    done
+}
+
 decided() {
-    printf '{"time":"%s","kind":"decision","number":%s,"outcome":"%s","edited":%s,"auto":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "${4:-false}" >>"$logs/runs.jsonl"
+    printf '{"time":"%s","kind":"%s","number":%s,"outcome":"%s","edited":%s,"auto":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${5:-decision}" "$1" "$2" "$3" "${4:-false}" >>"$logs/runs.jsonl"
 }
 
 review() {
@@ -72,7 +162,7 @@ review() {
     show "$number"
     run show python /opt/ai-agent/publish.py text "$number" >"$text"
     while true; do
-        read -r -p "#$number  [p]ublish  [e]dit  [r]edo with a note  [s]kip: " choice || choice=s
+        read -r -p "#$number  [p]ublish  [e]dit  [r]edo with a note  [f]ix it in code  [s]kip: " choice || choice=s
         case "$choice" in
             p)
                 if compose run --rm -T publish python /opt/ai-agent/publish.py publish "$number" <"$text"; then
@@ -98,6 +188,10 @@ review() {
                 show "$number"
                 run show python /opt/ai-agent/publish.py text "$number" >"$text"
                 ;;
+            f)
+                fix "$number" no || true
+                return
+                ;;
             s)
                 decided "$number" skipped "$edited"
                 return
@@ -110,48 +204,41 @@ begin() {
     need_docker
     need_keys
     mkdir -p "$logs/drafts"
+    exec 9>"$logs/lock"
+    flock -n 9 || { echo "The agent is already running." >&2; exit "$busy"; }
     touch "$logs/runs.jsonl"
+    [[ -s "$logs/auto-since" ]] || date -u +%Y-%m-%dT%H:%M:%SZ >"$logs/auto-since"
     trap 'compose down --remove-orphans >/dev/null 2>&1' EXIT
 }
 
-report() { compose run --rm -T show python /opt/ai-agent/report.py "$@" <"$logs/runs.jsonl"; }
+only_numbers() {
+    local number
+    for number in "$@"; do
+        [[ "$number" =~ ^[0-9]+$ ]] || { usage; exit 1; }
+    done
+}
 
-alone() {
+waiting() { run collect python /opt/ai-agent/collect.py "$@"; }
+
+handle() {
     local number="$1" found verdict reasons
+    show "$number"
     found="$(run show python /opt/ai-agent/publish.py decide "$number")"
     verdict="$(head -n 1 <<<"$found")"
     reasons="$(tail -n +2 <<<"$found")"
-    if [[ "$verdict" == publish ]] && run show python /opt/ai-agent/publish.py text "$number" | compose run --rm -T publish python /opt/ai-agent/publish.py publish "$number"; then
+    if [[ "$verdict" == fix ]]; then
+        fix "$number" no && return
+        reasons="the change could not be finished"
+    elif [[ "$verdict" == publish ]] && run show python /opt/ai-agent/publish.py text "$number" | compose run --rm -T publish python /opt/ai-agent/publish.py publish "$number"; then
         decided "$number" published false true
         return
     fi
     decided "$number" left false true
-    echo "#$number waits for you: ${reasons:-it could not be published}"
+    echo "#$number is left for you: ${reasons:-it could not be published}"
+    left+=("$number")
 }
 
-pending() {
-    begin
-    if [[ $# -eq 0 ]]; then
-        local waiting
-        read -ra waiting <<<"$(run collect python /opt/ai-agent/collect.py pending)"
-        set -- "${waiting[@]}"
-    fi
-    for number in "$@"; do review "$number"; done
-}
-
-automatic() {
-    local force=no
-    [[ "${1:-}" == --force ]] && { force=yes; shift; }
-    begin
-    local count
-    count="$(report streak)"
-    if [[ "$count" -lt 10 && "$force" == no ]]; then
-        echo "You published $count answers in a row without edits. --auto starts at 10; --auto --force starts it now." >&2
-        exit 1
-    fi
-    [[ -s "$logs/auto-since" ]] || date -u +%Y-%m-%dT%H:%M:%SZ >"$logs/auto-since"
-    work auto "$@"
-}
+report() { compose run --rm -T show python /opt/ai-agent/report.py <"$logs/runs.jsonl"; }
 
 evaluate() {
     begin
@@ -165,38 +252,52 @@ evaluate() {
 }
 
 work() {
-    local publish="$1" number code drafted=()
-    shift
+    local mode="$1" old="$2" number code left=() numbers=()
+    shift 2
+    only_numbers "$@"
     begin
+    numbers=("$@")
     if [[ $# -eq 0 ]]; then
-        local waiting
-        if [[ "$publish" == auto ]]; then
-            read -ra waiting <<<"$(run collect python /opt/ai-agent/collect.py auto "$(<"$logs/auto-since")")"
+        if [[ "$old" == yes || "$mode" != auto ]]; then
+            read -ra numbers <<<"$(waiting queue)"
         else
-            read -ra waiting <<<"$(run collect python /opt/ai-agent/collect.py queue)"
+            read -ra numbers <<<"$(waiting new "$(<"$logs/auto-since")")"
         fi
-        set -- "${waiting[@]:0:5}"
+        [[ ${#numbers[@]} -gt 0 ]] || echo "Nothing new waits for the agent."
+        numbers=("${numbers[@]:0:5}")
     fi
-    for number in "$@"; do
-        [[ "$number" =~ ^[0-9]+$ ]] || { usage; exit 1; }
-    done
-    while [[ $# -gt 0 ]]; do
+    while [[ ${#numbers[@]} -gt 0 ]]; do
+        number="${numbers[0]}"
         code=0
-        draft "$1" || code=$?
+        draft "$number" || code=$?
         if [[ "$code" -eq "$used_up" ]]; then
-            echo "The Claude limit is used up. Not drafted: $*" >&2
+            echo "The Claude limit is used up. Not done: ${numbers[*]}" >&2
             break
         fi
-        if [[ "$code" -eq 0 ]]; then drafted+=("$1"); else echo "#$1 was not finished" >&2; fi
-        shift
-    done
-    for number in "${drafted[@]}"; do
-        case "$publish" in
-            yes) review "$number" ;;
-            auto) show "$number"; alone "$number" ;;
-            *) show "$number" ;;
+        case "$code:$mode" in
+            "$wants_fix:show") echo "#$number: you asked for a fix there" ;;
+            "$wants_fix:"*) fix "$number" "$([[ "$mode" == ask ]] && echo yes || echo no)" || true ;;
+            0:show) show "$number" ;;
+            0:ask) left+=("$number") ;;
+            0:auto) handle "$number" ;;
+            *) echo "#$number was not finished" >&2 ;;
         esac
+        numbers=("${numbers[@]:1}")
     done
+    for number in "${left[@]}"; do review "$number"; done
+}
+
+pending() {
+    only_numbers "$@"
+    begin
+    [[ $# -gt 0 ]] || set -- $(waiting pending)
+    for number in "$@"; do review "$number"; done
+}
+
+change() {
+    only_numbers "$@"
+    begin
+    for number in "$@"; do fix "$number" no || true; done
 }
 
 case "${1:-}" in
@@ -204,11 +305,13 @@ case "${1:-}" in
     build) need_docker; compose build collect ;;
     test) need_docker; shift; run test python -m pytest -q -p no:cacheprovider tests "$@" ;;
     status) need_docker; need_keys; run collect python /opt/ai-agent/collect.py status ;;
-    --dry-run) shift; work no "$@" ;;
-    --auto) shift; automatic "$@" ;;
+    --dry-run) shift; work show no "$@" ;;
+    --ask) shift; work ask no "$@" ;;
+    --old) shift; work auto yes "$@" ;;
+    fix) shift; change "$@" ;;
     review) shift; pending "$@" ;;
-    report) begin; report ;;
+    report) mkdir -p "$logs"; touch "$logs/runs.jsonl"; need_docker; report ;;
     eval) shift; evaluate "$@" ;;
-    "" | [0-9]*) work yes "$@" ;;
+    "" | [0-9]*) work auto no "$@" ;;
     *) usage; exit 1 ;;
-esac
+esac; exit

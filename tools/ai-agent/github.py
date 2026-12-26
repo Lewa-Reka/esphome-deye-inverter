@@ -9,6 +9,7 @@ import jwt
 
 OWNER, REPO = "Lewa-Reka", "esphome-deye-inverter"
 MAINTAINER = "Lewa-Reka"
+AGENT = "lewa-reka-ai-agent"
 NEEDS_MAINTAINER = "needs-maintainer"
 API = "https://api.github.com"
 
@@ -27,8 +28,8 @@ MANY = {
 }
 
 
-def request(path, token, data=None):
-    call = urllib.request.Request(API + path, None if data is None else json.dumps(data).encode())
+def request(path, token, data=None, method=None):
+    call = urllib.request.Request(API + path, None if data is None else json.dumps(data).encode(), method=method)
     call.add_header("Authorization", f"Bearer {token}")
     call.add_header("Accept", "application/vnd.github+json")
     try:
@@ -77,6 +78,11 @@ def message(node, top):
     author = node["author"] or {"login": "ghost", "__typename": "User"}
     return {"id": node["id"], "top": top, "created": node["createdAt"], "author": author["login"], "bot": author["__typename"] == "Bot",
             "body": node["body"] or "", "handled": any(group["viewerHasReacted"] for group in node["reactionGroups"] or [])}
+
+
+def wants_fix(found):
+    last = last_human(found)
+    return last is not None and last["author"] == MAINTAINER and not last["handled"] and last["body"].lstrip().lower().startswith("/agent fix")
 
 
 def last_human(found):

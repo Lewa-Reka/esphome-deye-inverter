@@ -1,6 +1,6 @@
 # Lewa Reka AI Agent
 
-Reads open issues, pull requests and discussions and drafts answers with Claude Code. It runs in Docker, on the maintainer's computer, only when started. Nothing is published before the maintainer accepts it, except with `--auto`.
+Handles open issues, pull requests and discussions with Claude Code: it answers, asks for missing facts, and fixes what it can prove, as a pull request with a test. It runs in Docker, on the maintainer's computer, only when started. Merging stays with the maintainer.
 
 ## Set up
 
@@ -16,28 +16,45 @@ Reads open issues, pull requests and discussions and drafts answers with Claude 
 
 | Command | What it does |
 |---|---|
-| `./ai-agent` | drafts answers for up to 5 waiting threads, then asks about each one |
+| `./ai-agent` | handles up to 5 threads that are new since its first start |
+| `./ai-agent --old` | the same, older threads too |
 | `./ai-agent 169 166` | the same for chosen threads |
+| `./ai-agent --ask [n]` | asks before everything that is published |
 | `./ai-agent --dry-run [n]` | only shows the drafts |
-| `./ai-agent --auto [n]` | publishes what needs no decision, leaves the rest |
-| `./ai-agent review [n]` | asks about drafts that `--auto` left |
+| `./ai-agent fix 169` | writes the change now and opens the pull request |
+| `./ai-agent review [n]` | asks about drafts that were left |
+| `./ai-agent status` | what waits, and for whom |
 | `./ai-agent report` | results and usage |
 | `./ai-agent eval [model]` | compares models on closed cases, see `evals/README.md` |
-| `./ai-agent status` | what waits, and for whom |
 | `./ai-agent build` | after a change in `tools/ai-agent/` |
 | `./ai-agent test [args]` | simulation tests in the container |
 
-For each draft: `p` publishes, `e` opens it in `$EDITOR`, `r` sends it back with a note, `s` skips it.
+## What it does by itself
 
-A message that was dealt with gets the reaction 👀 of the App. A question for the maintainer gets the label `needs-maintainer`; an answer of the maintainer in that thread is enough to go on. In other threads a comment that starts with `/agent` calls the agent.
+`policy.py` decides, not the model:
 
-## What `--auto` may publish
+| Draft | What happens |
+|---|---|
+| answer, or question to a reporter | published |
+| question to the maintainer | published with the label `needs-maintainer` |
+| fix with a proven cause | written, tested, opened as a pull request, and the reporter gets the link |
+| doubt, safe mode, grid settings, register writes, renamed entities, jumps in history, releases, conflicting evidence | left for you |
 
-`policy.py` decides, not the model. Published are questions to the maintainer, and answers or questions to a reporter without a doubt and without a protected topic: safe mode, grid settings, register writes, renamed or removed entities, jumps in history, the minimum ESPHome version, closing a thread, releases, conflicting evidence. A proposed fix always waits.
+At the end it asks about everything that was left: `p` publishes, `e` opens the text in `$EDITOR`, `r` sends it back with a note, `f` turns it into a change of the code, `s` skips it.
 
-It starts after you published 10 answers in a row without edits (`--force` starts it earlier). An edited or skipped draft starts the count again. Without numbers it takes only messages written after its first start, at most 5 threads per run.
+A message that was dealt with gets the reaction 👀 of the App. Answer a `needs-maintainer` question with a normal comment, and the next run goes on. In other threads a comment that starts with `/agent` calls the agent, and `/agent fix` asks for a change.
 
-Drafts and a log of all sessions are in `.agent/`. Claude sessions count toward the limits of your Claude plan.
+Only one agent runs at a time. What was handled is on GitHub. Unfinished drafts are in a Docker volume, a copy and a log of all sessions in `.agent/`. Claude sessions count toward the limits of your Claude plan.
+
+## Fixes
+
+Whatever starts a fix, the steps are the same:
+
+1. A session edits a copy of `main`. It has no shell and may only change packages, docs and tests.
+2. `patch.py` takes the changed files and refuses everything else: other paths, `AGENTS.md`, the test tools, links, deletions, lost or skipped tests.
+3. `verify.py` runs all tests of the affected families in a container without network and secrets. A change of a package needs a test that fails on `main`. `entity_diff.py` compares every entity, and each difference must be declared.
+4. If something is wrong, the session gets the result and tries again: Sonnet twice, then Opus.
+5. The App opens the pull request. It names every changed entity and the open doubts, refers to the issue, and does not close it. With `--ask` you see the diff first.
 
 ## Attachments
 
@@ -49,9 +66,10 @@ Drafts and a log of all sessions are in `.agent/`. Claude sessions count toward 
 |---|---|---|---|
 | collect | GitHub | App key, used for a read-only token | state, job |
 | agent | Anthropic, through a proxy with an allowlist | Claude token | job |
+| verify | none | none | state read-only |
 | store | none | none | state, job read-only |
 | show | none | none | state read-only |
-| publish | GitHub | App key, used for a token for this kind of thread | state read-only |
+| publish | GitHub | App key, used for a token with only the permissions the action needs | state read-only |
 | test | none | none | none |
 
 No step sees your home folder, your SSH keys or your GitHub login. Only `test` sees this folder, and there only `pv_inverter/` and `tests/`, read-only.

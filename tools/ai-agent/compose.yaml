@@ -52,6 +52,13 @@ services:
     working_dir: /src
     volumes: ["${AGENT_TREE:-/nonexistent}/pv_inverter:/src/pv_inverter:ro", "${AGENT_TREE:-/nonexistent}/tests:/src/tests:ro"]
 
+  verify:
+    <<: *base
+    command: ["python", "/opt/ai-agent/verify.py"]
+    network_mode: none
+    working_dir: /src
+    volumes: ["state:/state:ro"]
+
   store:
     <<: *base
     command: ["python", "/opt/ai-agent/publish.py"]
