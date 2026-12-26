@@ -109,4 +109,6 @@ def test_total_energy_bought_accepts_a_first_reading_above_1000_kwh(run):
     firmware, inverter = run("1p_lv", {78: 18216, 80: 0})
     firmware.wait_for("Total Energy Bought", 1821.6, timeout=12)
     inverter.registers[78] = 38216
+    seen = len(inverter.reads)
+    firmware.wait_until(lambda: any(start <= 78 < start + count for start, count in inverter.reads[seen:]))
     assert firmware.settle()["Total Energy Bought"] == pytest.approx(1821.6)
