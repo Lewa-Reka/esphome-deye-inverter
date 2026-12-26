@@ -217,13 +217,15 @@ adopt() {
 revise() {
     local number="$1" ask="$2" choice
     write_change "$number" revise sonnet sonnet opus || { decided "$number" failed false false revision; return 1; }
+    echo "#$number: preview, not on GitHub yet"
     run show python /opt/ai-agent/publish.py preview "$number" | tee "$logs/drafts/$number-revision-$(date +%Y%m%d-%H%M%S).md"
     if [[ "$ask" == yes ]]; then
         read -r -p "#$number  [p]ublish  [s]kip: " choice || choice=s
         [[ "$choice" == p ]] || { decided "$number" skipped false false revision; return 0; }
     fi
-    run publish python /opt/ai-agent/publish.py update "$number" || { decided "$number" failed false false revision; return 1; }
+    run publish python /opt/ai-agent/publish.py update "$number" || { echo "#$number: the corrections are not on GitHub, the line above says why. Nothing is wrong with the pull request itself. Run ./ai-agent $number to try again." >&2; decided "$number" failed false false revision; return 1; }
     decided "$number" revised false "$([[ "$ask" == yes ]] && echo false || echo true)" revision
+    echo "#$number: the corrections and answers are on GitHub"
 }
 
 decided() {

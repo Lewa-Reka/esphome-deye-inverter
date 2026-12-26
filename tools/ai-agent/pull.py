@@ -8,7 +8,7 @@ import github
 import patch
 from drafts import folder, load, save
 from github import NEEDS_MAINTAINER, OWNER, REPO, REVISION
-from publish import BLOCKED, CHANGED, FAILED, FOOTER, JOB, Stop, label_ids, problems
+from publish import BLOCKED, CHANGED, FAILED, FOOTER, JOB, Stop, label_ids, people, problems
 
 TITLE = re.compile(r"(fix|feat|docs)(\((1P|3P|3P LV|3P HV)\))?: [^\n]{5,80}")
 BOXES = {"1P LV": "1P_LV", "3P LV": "3P_LV", "3P HV": "3P_HV"}
@@ -162,8 +162,7 @@ def branch(number):
 def open_pull(number):
     report, thread = load(number, "implement"), load(number, "thread")
     text, name = body(number), branch(number)
-    people = {message["author"] for message in thread["messages"]}
-    if found := problems(f"{report['title']}\n{text}", people):
+    if found := problems(f"{report['title']}\n{text}", people(thread)):
         raise Stop(BLOCKED, "blocked: the pull request " + "; ".join(found))
     token = github.app_token({"contents": "write", "pull_requests": "write", "issues": "write"} | ({"discussions": "write"} if thread["kind"] == "discussion" else {}))
     root = f"/repos/{OWNER}/{REPO}"
@@ -205,14 +204,14 @@ def push(token, name, start, headline, text, additions, deletions):
 
 
 def new_body(number, old):
+    origin = re.search(r"^Continues #\d+ by @[^\r\n]+", old, re.MULTILINE)
     if (folder(number) / "results.json").exists():
-        return body(number) + FOOTER
+        return body(number).replace(link(number), origin[0] if origin else link(number), 1) + FOOTER
     return re.sub(r"^(Refs|Fixes) #\d+$", link(number), old.replace("\r\n", "\n"), count=1, flags=re.MULTILINE)
 
 
 def update_pull(number):
     review, report, stored = revision(number), load(number, "revise"), load(number, "thread")
-    people = {m["author"] for m in stored["messages"]} | {m["author"] for r in stored["pull"]["reviews"] for m in r["messages"]}
     token = github.app_token({"contents": "write", "pull_requests": "write", "issues": "write"})
     now = github.one_thread(token, "pull_request", number)
     if now["closed"] or now["pull"]["head"] != review["head"]:
@@ -221,7 +220,7 @@ def update_pull(number):
     if review["mine"]:
         text = new_body(number, now["messages"][0]["body"])
         texts.append(f"{report['title']}\n{text.removesuffix(FOOTER)}")
-    if found := [problem for part in texts for problem in problems(part, people)]:
+    if found := [problem for part in texts for problem in problems(part, people(now))]:
         raise Stop(BLOCKED, "blocked: " + "; ".join(found))
     root = f"/repos/{OWNER}/{REPO}"
     additions, deletions = patch.difference((folder(number) / "commit").read_text(), review["head"], load(number, "patch"))

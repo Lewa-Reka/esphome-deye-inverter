@@ -6,7 +6,7 @@ import github
 import patch
 from drafts import folder, load, save, staged
 from github import FINDING, MAINTAINER, NEEDS_MAINTAINER, OWNER, REPO
-from publish import BLOCKED, CHANGED, FAILED, FOOTER, Stop, label_ids, problems
+from publish import BLOCKED, CHANGED, FAILED, FOOTER, Stop, label_ids, people, problems
 from pull import results_in
 
 ROOT = f"/repos/{OWNER}/{REPO}"
@@ -84,9 +84,8 @@ def publish_review(number):
     now = github.one_thread(token, "pull_request", number)
     if now["closed"] or now["pull"]["head"] != meta["head"]:
         raise Stop(CHANGED, "changed: the pull request was closed or got new commits")
-    people = {now["pull"]["author"], *(m["author"] for m in now["messages"]), *(m["author"] for r in now["pull"]["reviews"] for m in r["messages"])}
     text = body(number)
-    if found := [problem for part in (text, *(f["text"] for f in inline), *(r["text"] for r in review["replies"])) for problem in problems(part, people)]:
+    if found := [problem for part in (text, *(f["text"] for f in inline), *(r["text"] for r in review["replies"])) for problem in problems(part, people(now))]:
         raise Stop(BLOCKED, "blocked: " + "; ".join(found))
     if meta["head"] not in now["pull"]["verdicts"]:
         comments = [{"path": f["path"], "line": f["line"], "side": "RIGHT", "body": f"**{f['severity']}**: {f['text']}\n{FINDING}"} for f in inline]
@@ -138,7 +137,7 @@ def merge(number):
         return
     if found:
         lines = "\n".join(f"- {reason}" for reason in dict.fromkeys(found))
-        if hits := problems(lines, {now["pull"]["author"]}):
+        if hits := problems(lines, people(now)):
             raise Stop(BLOCKED, "blocked: " + "; ".join(hits))
         note = f"The review found nothing blocking, but I do not merge this by myself:\n\n{lines}\n\n@{MAINTAINER}, please merge it or say what to change.{FOOTER}\n<!-- lewa-reka-ai-agent:gate:{head} -->"
         if not any(github.by_agent(m) and f"gate:{head}" in m["body"] for m in now["messages"]):

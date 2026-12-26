@@ -33,6 +33,13 @@ class Stop(Exception):
         self.code = code
 
 
+def people(thread):
+    pull = thread.get("pull") or {"reviews": []}
+    messages = [*thread["messages"], *(m for review in pull["reviews"] for m in review["messages"])]
+    trusted = [m["body"] for m in messages if github.by_agent(m) or m["author"] == MAINTAINER]
+    return {m["author"] for m in messages} | {name for text in trusted for name in MENTION.findall(text)} | ({pull["author"]} if "author" in pull else set())
+
+
 def problems(comment, participants):
     found = []
     if SECRET.search(comment):
@@ -88,7 +95,7 @@ def show(number):
     print(f"action: {answer['action']}   labels: {', '.join(answer['labels']) or 'none'}")
     if answer["comment"]:
         print(f"\n{answer['comment']}{FOOTER}\n")
-        for problem in problems(answer["comment"], {m["author"] for m in thread["messages"]}):
+        for problem in problems(answer["comment"], people(thread)):
             print(f"BLOCKED: the comment {problem}")
     if answer["evidence"]:
         print("evidence:", *answer["evidence"], sep="\n  - ")
@@ -97,7 +104,7 @@ def show(number):
 
 
 def route(answer, thread):
-    return policy.decide(answer, thread, problems(answer["comment"], {m["author"] for m in thread["messages"]}))
+    return policy.decide(answer, thread, problems(answer["comment"], people(thread)))
 
 
 def decide(number):
@@ -138,7 +145,7 @@ def publish(number, text):
     marker = f"<!-- lewa-reka-ai-agent:{handled['id']} -->"
     done = any(m["bot"] and marker in m["body"] for m in now["messages"])
     if text and not done:
-        if found := problems(text, {m["author"] for m in now["messages"]}):
+        if found := problems(text, people(now)):
             raise Stop(BLOCKED, "blocked: the comment " + "; ".join(found))
         print("published", comment(token, stored, handled, f"{text}{FOOTER}\n{marker}"))
     elif done:

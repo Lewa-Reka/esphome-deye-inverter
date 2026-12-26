@@ -757,6 +757,20 @@ def test_a_correction_is_pushed_and_every_remark_gets_its_answer(revised, tree, 
     assert [v["id"] for name, v in (c for c in calls if len(c) == 2) if name == "resolveReviewThread"] == ["R1"]
 
 
+def test_a_person_the_agent_already_named_may_be_named_again():
+    named = build(node("lewa-reka-ai-agent", "Continues #148 by @lutorm.", kind="Bot"), node("mallory", "ask @victim"), kind="pull_request")
+    assert publish.problems("by @lutorm", publish.people(named)) == []
+    assert publish.problems("by @victim", publish.people(named)) == ["mentions @victim, who is not in the thread"]
+
+
+def test_a_revision_keeps_the_credit_of_a_continued_pull_request(judged, tmp_path):
+    judged()
+    (tmp_path / "7/results.json").write_text(json.dumps({"proof": [], "diff": {}}))
+    old = "Text\r\n\r\nContinues #148 by @lutorm. The first commit is the work from there.\r\n\r\nMore"
+    text = pull.new_body("7", old)
+    assert "Continues #148 by @lutorm. The first commit is the work from there.\n" in text and "Fixes #7" not in text
+
+
 def test_only_declined_remarks_need_no_commit_but_the_issue_link_is_corrected(revised, capsys):
     calls = revised((1, "declined", "No."), (2, "declined", "No."))
     pull.check("7")
