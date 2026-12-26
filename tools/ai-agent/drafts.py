@@ -5,7 +5,6 @@ from pathlib import Path
 from github import AGENT
 
 STATE = Path("/state/jobs")
-CHANGE = ("implement.json", "patch.json", "results.json")
 
 
 def folder(number):
@@ -36,7 +35,7 @@ def current(thread):
     return fingerprint(load(thread["number"], "thread")) == fingerprint(thread)
 
 
-def begin(thread, commit):
+def begin(thread, commit, **more):
     new, old = staged(thread["number"]), folder(thread["number"])
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(parents=True)
@@ -45,10 +44,14 @@ def begin(thread, commit):
             shutil.copy(old / name, new / name)
     save(new / "thread.json", json.dumps(thread))
     save(new / "commit", commit)
+    for name, value in more.items():
+        save(new / f"{name}.json", json.dumps(value))
 
 
 def keep(number, skill, output):
     new, old = staged(number), folder(number)
+    if skill == "revise":
+        save((new if new.exists() else old) / "implement.json", json.dumps({key: value for key, value in output.items() if key != "replies"}))
     save((new if new.exists() else old) / f"{skill}.json", json.dumps(output))
     if skill == "triage" and output["needs_reply"]:
         return

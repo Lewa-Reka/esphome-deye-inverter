@@ -13,5 +13,6 @@
 - Keep skills short: only what a model cannot see in the code. Models are chosen in `ai-agent`.
 - `policy.py` holds the rules for what the agent does without the maintainer. When in doubt, it leaves the draft.
 - Patched code runs only in `verify`. `publish` sends the files that `patch.py` accepted, from `state`, and never runs them.
+- Reasons for declining a remark belong in the thread of the remark, not only in the log.
 - After a change of a skill or a model run `./ai-agent eval`, and read the answers: the patterns in `evals/cases.json` only find missing facts.
 - After a change run `python -m pytest tools/ai-agent`.

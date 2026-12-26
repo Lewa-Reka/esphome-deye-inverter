@@ -24,6 +24,7 @@ A program then runs all tests on `main` and on your change, compares every entit
 - `title`: like `fix(1P): accept a first energy reading above 1000 kWh`. Types `fix`, `feat`, `docs`. Scopes `1P`, `3P`, `3P LV`, `3P HV`, or none.
 - `summary`: what was wrong, what changes, and why this way, in a few plain English sentences. It becomes the text of the pull request, so leave out how you worked and what you could not run.
 - `families`: the families the change affects.
+- `closes`: true when merging this solves everything the issue asks for. The issue is then closed with the merge.
 - `tested_on`: only if a person in the thread tested this very change on an inverter: model and firmware. Otherwise empty.
 - `breaking`: what users will notice: renamed or removed entities, jumps in history, changed defaults. Otherwise empty.
 - `register_changes`: one line per register whose address, scale or bits changed.

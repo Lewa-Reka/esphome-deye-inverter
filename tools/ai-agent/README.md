@@ -54,7 +54,13 @@ Whatever starts a fix, the steps are the same:
 2. `patch.py` takes the changed files and refuses everything else: other paths, `AGENTS.md`, the test tools, links, deletions, lost or skipped tests.
 3. `verify.py` runs all tests of the affected families in a container without network and secrets. A change of a package needs a test that fails on `main`. `entity_diff.py` compares every entity, and each difference must be declared.
 4. If something is wrong, the session gets the result and tries again: Sonnet twice, then Opus.
-5. The App opens the pull request. It names every changed entity and the open doubts, refers to the issue, and does not close it. With `--ask` you see the diff first.
+5. The App opens the pull request. It names every changed entity and the open doubts. `Fixes #169` closes the issue with the merge; when the change solves only a part of it, the text says `Refs #169` instead. With `--ask` you see the diff first.
+
+## Remarks on its own pull requests
+
+Open review threads and comments on a pull request of the agent are work for the next run, whoever wrote them. A session checks each remark against the code. What is right is corrected, tested and pushed, and the thread is resolved. What is wrong gets the reason as an answer in the thread, which stays open for you. What only you can decide gets a question and the label `needs-maintainer`.
+
+After three rounds on one pull request the agent stops and leaves the rest to you.
 
 ## Attachments
 
