@@ -1,0 +1,28 @@
+{
+  "triage": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["type", "family", "difficulty", "needs_reply", "missing", "related", "reason"],
+    "properties": {
+      "type": {"enum": ["bug", "question", "feature", "confirmation", "pull_request", "off_topic"]},
+      "family": {"enum": ["1P_LV", "3P_LV", "3P_HV", "unknown", "none"]},
+      "difficulty": {"enum": ["simple", "standard", "hard"]},
+      "needs_reply": {"type": "boolean"},
+      "missing": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
+      "related": {"type": "array", "items": {"type": "integer"}, "maxItems": 5},
+      "reason": {"type": "string", "maxLength": 300}
+    }
+  },
+  "answer": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["action", "comment", "labels", "evidence", "doubt"],
+    "properties": {
+      "action": {"enum": ["reply", "ask_reporter", "ask_maintainer", "propose_fix", "nothing"]},
+      "comment": {"type": "string", "maxLength": 3000},
+      "labels": {"type": "array", "items": {"enum": ["bug", "documentation", "duplicate", "enhancement", "question"]}, "maxItems": 3},
+      "evidence": {"type": "array", "items": {"type": "string"}, "maxItems": 8},
+      "doubt": {"type": "string", "maxLength": 600}
+    }
+  }
+}

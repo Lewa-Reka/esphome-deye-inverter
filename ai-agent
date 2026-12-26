@@ -1,0 +1,58 @@
+#!/bin/bash
+set -euo pipefail
+
+usage() {
+    cat <<'TEXT'
+./ai-agent status           what waits, and for whom (no model)
+./ai-agent --dry-run        propose answers for up to 5 waiting threads, publish nothing
+./ai-agent --dry-run 169    the same for chosen threads
+./ai-agent build            build the container image
+./ai-agent test [args]      run the simulation tests of this folder in the container
+TEXT
+}
+
+root="$(cd "$(dirname "$0")" && pwd)"
+export AGENT_HOME="${AGENT_HOME:-$HOME/.config/lewa-reka-ai-agent}" AGENT_TREE="$root"
+compose() { docker compose -f "$root/tools/ai-agent/compose.yaml" --progress quiet "$@"; }
+run() { compose run --rm -T "$@"; }
+
+docker info >/dev/null 2>&1 || { echo "Docker is not running. The agent never runs without it." >&2; exit 1; }
+
+need_keys() {
+    for name in app-id app.pem claude-token; do
+        [[ -s "$AGENT_HOME/$name" ]] || { echo "Missing $AGENT_HOME/$name. See tools/ai-agent/README.md." >&2; exit 1; }
+    done
+    AGENT_APP_ID="$(<"$AGENT_HOME/app-id")"
+    export AGENT_APP_ID
+}
+
+field() { run show python -c 'import json,sys; print(json.load(open("/job/triage.json"))["structured_output"][sys.argv[1]])' "$1"; }
+
+handle() {
+    local model=sonnet
+    run collect python /opt/ai-agent/collect.py "$1" || return 1
+    run agent bash /opt/ai-agent/agent.sh triage haiku 6 || { run show; return 1; }
+    if [[ "$(field needs_reply)" == True ]]; then
+        [[ "$(field difficulty)" == hard ]] && model=opus
+        run agent bash /opt/ai-agent/agent.sh answer "$model" 25 || { run show; return 1; }
+    fi
+    run show
+}
+
+case "${1:-}" in
+    build) compose build collect ;;
+    test) shift; run test python -m pytest -q -p no:cacheprovider tests "$@" ;;
+    status) need_keys; run collect python /opt/ai-agent/collect.py status ;;
+    --dry-run)
+        need_keys
+        shift
+        trap 'compose down --remove-orphans >/dev/null 2>&1' EXIT
+        [[ $# -gt 0 ]] || read -ra waiting <<<"$(run collect python /opt/ai-agent/collect.py queue)"
+        [[ $# -gt 0 ]] || set -- "${waiting[@]:0:5}"
+        for number in "$@"; do
+            [[ "$number" =~ ^[0-9]+$ ]] || { usage; exit 1; }
+            handle "$number" || echo "#$number was not finished" >&2
+        done
+        ;;
+    *) usage; [[ -z "${1:-}" ]] || exit 1 ;;
+esac

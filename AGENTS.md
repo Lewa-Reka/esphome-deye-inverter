@@ -10,6 +10,7 @@ ESPHome YAML packages that expose Deye hybrid inverters to Home Assistant over M
 - `docs/firmware/`: what differs between inverter models and firmware versions. Read the file for the affected family before changing any register, and update it in the same PR.
 - `docs/modbus_communication_protocols/`: vendor protocol documents.
 - `tests/`: configurations built by CI, and simulation tests. Read `tests/AGENTS.md` before editing.
+- `ai-agent`, `tools/ai-agent/`: Lewa Reka AI Agent, which drafts answers to issues. Read `tools/ai-agent/AGENTS.md` before editing.
 
 ## Rules
 

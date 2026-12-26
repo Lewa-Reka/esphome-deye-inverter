@@ -1,0 +1,78 @@
+# Copyright 2025 Lewa-Reka <lewareka.yt@gmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: lewa-reka-ai-agent
+
+x-base: &base
+  image: lewa-reka-ai-agent
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 4g
+  pids_limit: 512
+
+services:
+  collect:
+    <<: *base
+    build:
+      context: ../..
+      dockerfile: tools/ai-agent/Dockerfile
+    command: ["python", "/opt/ai-agent/collect.py"]
+    networks: [outside]
+    environment: [AGENT_APP_ID]
+    secrets: [app_key]
+    volumes: ["state:/state", "job:/job"]
+
+  agent:
+    <<: *base
+    command: ["bash", "/opt/ai-agent/agent.sh"]
+    networks: [inside]
+    depends_on: [proxy]
+    environment:
+      HTTPS_PROXY: http://proxy:8888
+      HTTP_PROXY: http://proxy:8888
+    secrets: [claude_token]
+    volumes: ["job:/job"]
+
+  test:
+    <<: *base
+    command: ["python", "-m", "pytest", "-q", "tests"]
+    network_mode: none
+    working_dir: /src
+    volumes: ["${AGENT_TREE:-/nonexistent}/pv_inverter:/src/pv_inverter:ro", "${AGENT_TREE:-/nonexistent}/tests:/src/tests:ro"]
+
+  show:
+    <<: *base
+    command: ["python", "/opt/ai-agent/publish.py"]
+    network_mode: none
+    volumes: ["job:/job:ro"]
+
+  proxy:
+    <<: *base
+    command: ["tinyproxy", "-d", "-c", "/opt/ai-agent/proxy.conf"]
+    networks: [inside, outside]
+
+networks:
+  inside:
+    internal: true
+  outside:
+
+volumes:
+  state:
+  job:
+
+secrets:
+  app_key:
+    file: ${AGENT_HOME:-/nonexistent}/app.pem
+  claude_token:
+    file: ${AGENT_HOME:-/nonexistent}/claude-token
