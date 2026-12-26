@@ -1,0 +1,4 @@
+defusedxml
+pyjwt[crypto]
+pytest
+pyyaml

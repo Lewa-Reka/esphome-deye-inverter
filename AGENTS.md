@@ -30,7 +30,7 @@ ESPHome YAML packages that expose Deye hybrid inverters to Home Assistant over M
 
 Run the simulation tests (`tests/AGENTS.md`) after any YAML change.
 
-Compare the output with the same run on `main`: only the entities you meant to change may differ. CI compiles `deye_hybrid_1p_lv` and `deye_hybrid_3p_hv`.
+Compare the output with the same run on `main`: only the entities you meant to change may differ. CI runs only what the changed files can affect, by the filters in `.github/workflows/ci.yaml`, and everything every night. A new folder needs a filter there.
 
 `esphome config` proves the YAML is valid, not that a register is right. Say which inverter a change was tested on, or that it was not tested on hardware.
 

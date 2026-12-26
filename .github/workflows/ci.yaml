@@ -1,0 +1,174 @@
+# Copyright 2025 Lewa-Reka <lewareka.yt@gmail.com>
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Choosing tests
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      simulate: ${{ github.event_name == 'pull_request' && steps.simulate.outputs.changes || '["1p_lv", "3p_lv", "3p_hv"]' }}
+      build: ${{ github.event_name == 'pull_request' && steps.build.outputs.changes || '["1p_lv", "3p_hv"]' }}
+      agent: ${{ github.event_name != 'pull_request' || steps.agent.outputs.code == 'true' }}
+      image: ${{ github.event_name != 'pull_request' || steps.agent.outputs.image == 'true' }}
+    steps:
+      - id: simulate
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            1p_lv:
+              - &shared
+                - '.github/workflows/ci.yaml'
+                - 'pv_inverter/packages/*.yaml'
+                - 'pv_inverter/shared/**/*.yaml'
+                - 'tests/!(test_1p_lv|test_3p_lv|test_3p_hv).py'
+                - 'tests/sim/**'
+                - 'tests/host/base.yaml'
+              - 'pv_inverter/packages/deye_hybrid_1p/**/*.yaml'
+              - 'pv_inverter/deye_hybrid_1p_lv.yaml'
+              - 'tests/{test_1p_lv.py,snapshots/1p_lv.json,host/1p_lv.yaml}'
+            3p_lv:
+              - *shared
+              - 'pv_inverter/packages/deye_hybrid_3p/**/!(_hv).yaml'
+              - 'pv_inverter/deye_hybrid_3p_lv.yaml'
+              - 'tests/{test_3p_lv.py,snapshots/3p_lv.json,host/3p_lv.yaml}'
+            3p_hv:
+              - *shared
+              - 'pv_inverter/packages/deye_hybrid_3p/**/*.yaml'
+              - 'pv_inverter/deye_hybrid_3p_*.yaml'
+              - 'tests/{test_3p_hv.py,snapshots/3p_hv.json,host/3p_hv.yaml}'
+      - id: build
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            1p_lv:
+              - &shared
+                - '.github/workflows/ci.yaml'
+                - 'pv_inverter/packages/*.yaml'
+                - 'pv_inverter/shared/**/*.yaml'
+                - 'tests/secrets.yaml'
+              - 'pv_inverter/packages/deye_hybrid_1p/**/*.yaml'
+              - '{pv_inverter,tests}/deye_hybrid_1p_lv.yaml'
+            3p_hv:
+              - *shared
+              - 'pv_inverter/packages/deye_hybrid_3p/**/*.yaml'
+              - 'pv_inverter/deye_hybrid_3p_*.yaml'
+              - 'tests/deye_hybrid_3p_hv.yaml'
+      - id: agent
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            code:
+              - '.github/workflows/ci.yaml'
+              - 'ai-agent'
+              - 'tools/**/!(README|AGENTS).*'
+              - 'tools/**/Dockerfile'
+            image:
+              - '.github/workflows/ci.yaml'
+              - 'tools/ai-agent/{Dockerfile,Dockerfile.dockerignore,requirements.txt}'
+              - 'tools/**/!(test_*).py'
+
+  simulate:
+    name: Simulating ${{ matrix.family }}
+    needs: changes
+    if: needs.changes.outputs.simulate != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        family: ${{ fromJSON(needs.changes.outputs.simulate) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install esphome pytest
+      - run: python -m pytest tests -k ${{ matrix.family }}
+
+  build:
+    name: Building ${{ matrix.family }}
+    needs: changes
+    if: needs.changes.outputs.build != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        family: ${{ fromJSON(needs.changes.outputs.build) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp tests/*.yaml .
+      - uses: esphome/build-action@v7
+        with:
+          yaml-file: deye_hybrid_${{ matrix.family }}.yaml
+          version: stable
+
+  agent:
+    name: Testing the AI agent
+    needs: changes
+    if: needs.changes.outputs.agent == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r tools/ai-agent/requirements.txt
+      - run: python -c "import defusedxml, jwt, yaml"
+      - run: python -m pytest tools/ai-agent
+
+  image:
+    name: Building the AI agent image
+    needs: changes
+    if: needs.changes.outputs.image == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t lewa-reka-ai-agent -f tools/ai-agent/Dockerfile .
+      - run: docker run --rm --network none -w /opt/ai-agent lewa-reka-ai-agent python -c "import collect, evaluate, publish, pull, report, verify"
+
+  result:
+    name: CI result
+    needs: [changes, simulate, build, agent, image]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ ! "$RESULTS" =~ failure|cancelled ]]
