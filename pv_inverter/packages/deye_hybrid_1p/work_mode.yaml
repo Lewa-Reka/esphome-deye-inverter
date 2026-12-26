@@ -159,6 +159,9 @@ number:
     max_value: 65535
     step: 1
     internal: true
+    write_lambda: |-
+      ${func_require_first_read}
+      return x;
   - platform: modbus_controller
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}

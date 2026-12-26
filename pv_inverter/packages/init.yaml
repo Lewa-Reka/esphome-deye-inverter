@@ -14,6 +14,11 @@
 
 substitutions:
   update_interval: 5s
+  func_require_first_read: |-
+    if (!item->has_state()) {
+      ESP_LOGW("deye", "%s: register not read yet, write skipped", item->get_name().c_str());
+      return {};
+    }
 
 esphome:
   name: "${name}"

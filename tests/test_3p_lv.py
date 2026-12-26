@@ -44,10 +44,19 @@ def test_grid_peak_shaving_keeps_the_other_bits(run):
     assert inverter.writes == [(178, 0x2A18)]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="a number entity starts at 0, so its isnan() guard never holds")
-def test_shared_register_is_not_written_before_it_was_read(run):
+@pytest.mark.parametrize("name", ["Grid Peak Shaving Enable", "Time of Use Monday", "Time of Use 1 Grid Charge"])
+def test_shared_register_is_not_written_before_it_was_read(run, name):
     firmware, inverter = run("3p_lv", silent=True)
-    firmware.switch("Grid Peak Shaving Enable", True)
+    firmware.switch(name, True)
+    firmware.settle()
+    assert inverter.writes == []
+
+
+def test_unlocked_grid_settings_are_not_written_before_they_were_read(run):
+    firmware, inverter = run("3p_lv", silent=True)
+    firmware.switch("Allow Changes (AT YOUR OWN RISK)", True)
+    firmware.wait_for("Allow Changes (AT YOUR OWN RISK)", True)
+    firmware.switch("P(f) FFR", True)
     firmware.settle()
     assert inverter.writes == []
 

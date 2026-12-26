@@ -518,6 +518,9 @@ number:
     address: 326
     value_type: U_WORD
     internal: true
+    write_lambda: |-
+      ${func_require_first_read}
+      return x;
 
 select:
   - platform: template

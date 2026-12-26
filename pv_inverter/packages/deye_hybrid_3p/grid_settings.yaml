@@ -606,6 +606,7 @@ number:
     icon: "mdi:file-cog"
     internal: true
     write_lambda: |-
+      ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
@@ -630,6 +631,7 @@ number:
     icon: "mdi:file-cog"
     internal: true
     write_lambda: |-
+      ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
@@ -654,6 +656,7 @@ number:
     icon: "mdi:file-cog"
     internal: true
     write_lambda: |-
+      ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
@@ -678,6 +681,7 @@ number:
     icon: "mdi:file-cog"
     internal: true
     write_lambda: |-
+      ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
@@ -702,6 +706,7 @@ number:
     icon: "mdi:file-cog"
     internal: true
     write_lambda: |-
+      ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
@@ -726,6 +731,7 @@ number:
     icon: "mdi:file-cog"
     internal: true
     write_lambda: |-
+      ${func_require_first_read}
       if (!id(allow_grid_settings_changes).state) {
         ESP_LOGW("grid_settings", "Write blocked");
         float current = item->state;
