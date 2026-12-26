@@ -28,7 +28,7 @@ Safe mode defaults are exposed in Home Assistant on the **Config** sub-device (`
 | `default_system_work_mode` | System work mode in safe mode | `"Zero Export To Load"` | No | All (1P/3P) |
 | `default_solar_sell` | Solar selling state in safe mode | `"on"` | No | All (1P/3P) |
 | `default_force_off_grid` | Force Off Grid switch state in safe mode | `"off"` | No | 3P only (SG0XLP3, SG0XHP3) |
-| `enable_sync_time` | Enable automatic time synchronization with Home Assistant | `false` | No | 3P only (SG0XLP3, SG0XHP3) |
+| `enable_sync_time` | Enable automatic time synchronization with Home Assistant. Enabled by `true` or `on` (any letter case, quoted or not) or `1`; `false` disables it | `false` | No | 3P only (SG0XLP3, SG0XHP3) |
 
 ### Grid Settings package (3P only, opt-in)
 
