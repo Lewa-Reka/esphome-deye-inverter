@@ -29,6 +29,7 @@ This project automatically integrates with Home Assistant through the ESPHome AP
 - **Generator**: Control and monitoring (if connected)
 - **Time Synchronization** (3P only): Automatic and Manual time sync. Button available in Home Assistant
 - **Grid Settings** (3P only, opt-in): Grid protection, reconnect/trip limits, grid-support curves (P(U), Q(U), P(f), Q(P), PF(P)), and LVRT/HVRT as a separate Home Assistant device. Writes are locked until **Allow Changes (AT YOUR OWN RISK)** is turned on.
+- **[Remote Mode](REMOTE_MODE.md)** (3P HV only, opt-in): Control by an external energy management system, as a separate Home Assistant device. Writes are locked until **Allow Remote Mode (AT YOUR OWN RISK)** is turned on.
 
 ### Time of Use "All" Entities
 The system includes convenient "All" entities that allow you to control all Time of Use windows simultaneously:

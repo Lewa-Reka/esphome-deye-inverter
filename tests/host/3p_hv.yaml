@@ -15,4 +15,5 @@
 packages:
   inverter: !include ../../pv_inverter/deye_hybrid_3p_hv.yaml
   grid_settings: !include ../../pv_inverter/packages/deye_hybrid_3p/grid_settings.yaml
+  remote_mode: !include ../../pv_inverter/packages/deye_hybrid_3p/remote.yaml
   host: !include base.yaml

@@ -52,6 +52,10 @@ In Home Assistant you get a device named `{friendly_name} Grid Settings`. Values
 
 Wrong values can disconnect the inverter from the grid or violate the local grid code.
 
+### Remote Mode package (3P HV only, opt-in)
+
+Optional package that lets an external controller take over the inverter. It ignores limits set on the inverter. Read [Remote mode](REMOTE_MODE.md) before adding it.
+
 ### Default Hardware Configuration
 
 - **UART Pins**: GPIO17 (TX), GPIO16 (RX)
