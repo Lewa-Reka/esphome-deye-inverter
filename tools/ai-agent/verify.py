@@ -4,8 +4,9 @@ import json
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as xml
 from pathlib import Path
+
+from defusedxml import ElementTree
 
 import patch
 
@@ -14,7 +15,7 @@ STATE = Path("/state/jobs")
 
 def outcomes(report):
     found = {}
-    for case in defusedxml.etree.ElementTree.parse(report).iter("testcase"):
+    for case in ElementTree.parse(report).iter("testcase"):
         kinds = {child.tag for child in case}
         found[f"{case.get('classname')}::{case.get('name')}"] = "fail" if kinds & {"failure", "error"} else "skip" if "skipped" in kinds else "pass"
     return found

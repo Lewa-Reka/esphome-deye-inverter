@@ -9,7 +9,7 @@ RUN cd /src && python -m pytest -q -p no:cacheprovider tests/test_snapshot.py &&
 RUN sed -i -E 's/^[0-9]+=/4102444800=/' ~/.platformio/.cache/http/db.data && grep -q '^4102444800=' ~/.platformio/.cache/http/db.data
 ENV DISABLE_AUTOUPDATER=1 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir defusedxml
 USER agent
 WORKDIR /job
 COPY tools/ai-agent /opt/ai-agent

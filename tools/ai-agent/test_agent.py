@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).parents[1]))
 pytest.importorskip("jwt")
 pytest.importorskip("yaml")
+pytest.importorskip("defusedxml")
 import attachments
 import collect
 import drafts
@@ -489,6 +490,13 @@ def test_links_deletions_binaries_and_lost_tests_are_refused(tree):
         patch.collect(tree, "HEAD")
     for part in ("docs/link.md is not a plain", "docs/a.md was deleted", "b.yaml is not a text", "lost the tests test_one", "skips more tests"):
         assert part in str(error.value)
+
+
+def test_the_test_report_is_read(tmp_path):
+    report = tmp_path / "report.xml"
+    report.write_text('<testsuites><testsuite><testcase classname="t" name="a"/><testcase classname="t" name="b"><failure/></testcase>'
+                      '<testcase classname="t" name="c"><skipped/></testcase><testcase classname="t" name="d"><error/></testcase></testsuite></testsuites>')
+    assert verify.outcomes(report) == {"t::a": "pass", "t::b": "fail", "t::c": "skip", "t::d": "fail"}
 
 
 def test_only_new_and_changed_tests_run_on_main(tree):
