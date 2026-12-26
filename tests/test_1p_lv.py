@@ -105,7 +105,10 @@ def test_time_of_use_soc_keeps_the_other_byte(run):
     assert inverter.writes == [(268, 40 << 8 | 50)]
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="#169")
 def test_total_energy_bought_accepts_a_first_reading_above_1000_kwh(run):
-    firmware, _ = run("1p_lv", {78: 18216, 80: 0})
+    firmware, inverter = run("1p_lv", {78: 18216, 80: 0})
     firmware.wait_for("Total Energy Bought", 1821.6, timeout=12)
+    inverter.registers[78] = 38216
+    seen = len(inverter.reads)
+    firmware.wait_until(lambda: any(start <= 78 < start + count for start, count in inverter.reads[seen:]))
+    assert firmware.settle()["Total Energy Bought"] == pytest.approx(1821.6)
