@@ -12,9 +12,30 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import pytest
+import subprocess
+from pathlib import Path
 
+import pytest
+import yaml
+
+TIME_SYNC = Path(__file__).resolve().parent.parent / "pv_inverter/packages/deye_hybrid_3p/time_sync.yaml"
 SAFE_WRITES = [(108, 140), (143, 12000), (142, 1), (145, 1), (179, 0)]
+
+
+@pytest.mark.parametrize(
+    ("value", "enabled"),
+    [(value, True) for value in ("True", "true", "TRUE", "on", "On", "1")]
+    + [(value, False) for value in ("False", "false", "off", "0", "")],
+)
+def test_scheduled_time_sync_accepts_the_value(tmp_path, value, enabled):
+    package = yaml.safe_load(TIME_SYNC.read_text(encoding="utf-8-sig"))
+    condition = package["time"][0]["on_time"][0]["then"][0]["if"]["condition"]["lambda"]
+    body = condition.replace("${enable_sync_time}", value)
+    source = tmp_path / "condition.cpp"
+    source.write_text(f"#include <cstring>\n#include <string>\nint main() {{\n{body}\n}}\n")
+    program = tmp_path / "condition"
+    subprocess.run(["g++", str(source), "-o", str(program)], check=True)
+    assert subprocess.run([str(program)]).returncode == int(enabled)
 
 
 def test_safe_mode_writes_the_defaults_after_home_assistant_disconnects(run):

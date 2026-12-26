@@ -24,7 +24,8 @@ time:
           - if:
               condition:
                 lambda: |-
-                  return std::string("${enable_sync_time}") == "True";
+                  const char *value = "${enable_sync_time}";
+                  return strcasecmp(value, "true") == 0 || strcasecmp(value, "on") == 0 || strcmp(value, "1") == 0;
               then:
                 - logger.log: "Syncing inverter time with HomeAssistant"
                 - script.execute: set_inverter_time_script
