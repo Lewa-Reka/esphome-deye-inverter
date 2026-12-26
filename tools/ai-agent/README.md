@@ -1,6 +1,6 @@
 # Lewa Reka AI Agent
 
-Handles open issues, pull requests and discussions with Claude Code: it answers, asks for missing facts, and fixes what it can prove, as a pull request with a test. It runs in Docker, on the maintainer's computer, only when started. Merging stays with the maintainer.
+Handles open issues, pull requests and discussions with Claude Code: it answers, asks for missing facts, and fixes what it can prove, as a pull request with a test. It reviews pull requests and merges its own when it is certain. It runs in Docker, on the maintainer's computer, only when started.
 
 ## Set up
 
@@ -22,7 +22,8 @@ Handles open issues, pull requests and discussions with Claude Code: it answers,
 | `./ai-agent --ask [n]` | asks before everything that is published |
 | `./ai-agent --dry-run [n]` | only shows the drafts |
 | `./ai-agent fix 169` | writes the change now and opens the pull request |
-| `./ai-agent review [n]` | asks about drafts that were left |
+| `./ai-agent adopt 148` | continues a pull request of somebody else on an own branch |
+| `./ai-agent review [n]` | asks about drafts and reviews that were left |
 | `./ai-agent status` | what waits, and for whom |
 | `./ai-agent report` | results and usage |
 | `./ai-agent eval [model]` | compares models on closed cases, see `evals/README.md` |
@@ -42,7 +43,7 @@ Handles open issues, pull requests and discussions with Claude Code: it answers,
 
 At the end it asks about everything that was left: `p` publishes, `e` opens the text in `$EDITOR`, `r` sends it back with a note, `f` turns it into a change of the code, `s` skips it.
 
-A message that was dealt with gets the reaction 👀 of the App. Answer a `needs-maintainer` question with a normal comment, and the next run goes on. In other threads a comment that starts with `/agent` calls the agent, and `/agent fix` asks for a change.
+A message that was dealt with gets the reaction 👀 of the App. The agent reads your comments as decisions, in issues and in pull requests; no command is needed. A comment that only talks to the reporter is left alone. `/agent fix` skips the question whether you want a change.
 
 Only one agent runs at a time. What was handled is on GitHub. Unfinished drafts are in a Docker volume, a copy and a log of all sessions in `.agent/`. Claude sessions count toward the limits of your Claude plan.
 
@@ -56,26 +57,66 @@ Whatever starts a fix, the steps are the same:
 4. If something is wrong, the session gets the result and tries again: Sonnet twice, then Opus.
 5. The App opens the pull request. It names every changed entity and the open doubts. `Fixes #169` closes the issue with the merge; when the change solves only a part of it, the text says `Refs #169` instead. With `--ask` you see the diff first.
 
-## Remarks on its own pull requests
+## Remarks on own pull requests
 
-Open review threads and comments on a pull request of the agent are work for the next run, whoever wrote them. A session checks each remark against the code. What is right is corrected, tested and pushed, and the thread is resolved. What is wrong gets the reason as an answer in the thread, which stays open for you. What only you can decide gets a question and the label `needs-maintainer`.
+Open review threads on a pull request of the agent or of the maintainer are work for the next run, whoever wrote them, also findings of its own review. A session checks each remark against the code. What is right is corrected, tested and pushed, and the thread is resolved. What is wrong gets the reason as an answer in the thread, which stays open for you. What is right but belongs into a file the agent may not change is described and left to you. What only you can decide gets a question. Both add the label `needs-maintainer`.
+
+Every answer begins with what it is: **Fixed**, **No change**, **Right, left for @Lewa-Reka** or **Question for @Lewa-Reka**. When something needs you, the agent also writes one comment that mentions you, with a numbered list of its questions and a list of what only you can change, each with a link. No such comment means that nothing waits for you. Otherwise it mentions you only when it needs a decision in an issue, or when a pull request waits for your merge.
+
+In your pull requests the agent pushes to your branch, so pull before you go on. It leaves your title and text alone. A thread that you answered yourself is settled, unless you answered the agent or start with `/agent`. Keep a pull request as a draft while you work on it: drafts are not touched.
 
 After three rounds on one pull request the agent stops and leaves the rest to you.
+
+## Reviews
+
+Every open pull request gets a review for its newest commit, also from forks and from the maintainer; drafts are skipped. The session sees `main` and reads the change as data. Before that, `verify.py` compares the entities and looks for new tests that fail on `main`. Opus reviews changes in `pv_inverter/`, Sonnet the rest.
+
+Open remarks of other reviewers are judged too. In pull requests of the agent and of the maintainer they are worked in. In others the agent answers whether a remark is right and what it recommends; the author changes the code.
+
+## Continuing the work of somebody else
+
+When you write in a pull request of somebody else that you want it in another form, for example as an optional package, the agent makes a branch `agent/<number>-…` from the newest `main`. The first commit is their change, with them as co-author. The changes you asked for come on top, tested like every fix. It opens a new pull request, writes to the author, and leaves the old one open. Such a pull request is never merged without you. `./ai-agent adopt 148` starts it by hand.
+
+It does not work when the pull request conflicts with `main` or changes files the agent may not touch.
+
+## Merging
+
+The agent merges only its own pull requests and those of the maintainer, only the commit that was reviewed, and only when `gates.py` finds no reason against it:
+
+- `CI result`, all other checks and commit statuses are green, and there is no conflict;
+- packages and tests on `main` did not change since the branch was last updated;
+- the review ended with `pass`, without a doubt and without open remarks;
+- only packages, docs and tests change, at most 150 lines without tests;
+- a change in a package has a test that fails on `main`;
+- no write, register, scale, unit, name of an entity or setting changes, no new register is read, and users notice nothing;
+- safe mode and grid settings are not touched.
+
+Otherwise it writes the reasons into its pull request and adds `needs-maintainer`; for yours it only prints them. Good pull requests of other people get the label too: merging them is always up to the maintainer, because the packages are code that runs on inverter controllers.
+
+After a merge it asks in the issue for a test on a real inverter.
 
 ## Attachments
 
 `collect` downloads up to 12 pictures and text files of a thread, only from GitHub and without a token: all of the first message, then the newest. The type is decided by the content, not by the name. Archives, spreadsheets and PDF files of users are not opened. The protocol PDF of this repository is turned into text for the session.
+
+## The web
+
+Sessions that answer, fix or review can search the web and read public pages: documentation, other repositories, forums. `web.md` lists good places and says what a source is worth: another project is a hint about a register, never proof. The pages used are listed in the evidence of the draft. A comment that links to anything but github.com, esphome.io or www.home-assistant.io is left for you.
+
+`proxy.conf` lets only https to public addresses through, so a session cannot reach your router, your inverter or your computer, even through a name that points there. A session cannot log in anywhere and has no GitHub token. It reads GitHub like a visitor, at most 60 API requests an hour.
 
 ## What each step can reach
 
 | Step | Network | Secrets | Volumes |
 |---|---|---|---|
 | collect | GitHub | App key, used for a read-only token | state, job |
-| agent | Anthropic, through a proxy with an allowlist | Claude token | job |
+| agent | public internet over https, through a proxy; no private addresses | Claude token | job |
 | verify | none | none | state read-only |
 | store | none | none | state, job read-only |
 | show | none | none | state read-only |
 | publish | GitHub | App key, used for a token with only the permissions the action needs | state read-only |
 | test | none | none | none |
+
+`managed-settings.json` is part of the image and a session cannot change it: no shell, no hooks, no MCP servers, no reading or writing outside its folder. Except for the test steps, the containers have a read-only file system.
 
 No step sees your home folder, your SSH keys or your GitHub login. Only `test` sees this folder, and there only `pv_inverter/` and `tests/`, read-only.

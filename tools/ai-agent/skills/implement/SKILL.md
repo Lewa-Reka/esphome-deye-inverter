@@ -7,12 +7,14 @@ The maintainer accepted a change for the thread in `THREAD.md`. Make it. Only he
 
 If `NOTE.md` exists, it says what was wrong with your last attempt, or what the maintainer wants different. Your files are still as you left them. Correct them.
 
+If `CHANGE.diff` exists, you continue a pull request of somebody else. The files already contain it, joined with the newest `main`. `REVIEW.md` holds the findings of your review and the remarks of others. Keep what is right, do what the maintainer asked for in `THREAD.md`, and correct the findings that matter. When evidence is missing, limit the change to what is proven instead of guessing: fewer models, fewer options, off by default. An optional package follows `pv_inverter/packages/deye_hybrid_3p/grid_settings.yaml`: not included by default, a device of its own, a lock for risky writes, a page in `docs/`, and a test. `title`, `summary` and all other fields describe the whole change against `main`.
+
 ## Rules
 
 - Read `AGENTS.md`, `pv_inverter/AGENTS.md`, `tests/AGENTS.md`, and `docs/firmware/AGENTS.md` before you edit what they cover.
 - The smallest change that solves the accepted problem. Nothing else: no refactoring, no renaming, no comments in code.
 - Never invent a register, scale or bit. If the thread and the protocol do not give it, stop and say so in `doubt`.
-- You may edit `pv_inverter/**/*.yaml`, `pv-inverter*.yaml`, `docs/**/*.md`, `tests/test_*.py` and `tests/snapshots/*.json`. You cannot delete files, run commands, or change `AGENTS.md`, `tests/conftest.py` or `tests/sim/`.
+- You may edit `pv_inverter/**/*.yaml`, `pv-inverter*.yaml`, `docs/**/*.md`, `tests/test_*.py`, `tests/snapshots/*.json`, and, to add a new package to the tests, `tests/host/3p_lv.yaml`, `tests/deye_hybrid_3p_hv.yaml` and their siblings. You cannot delete files, run commands, or change `AGENTS.md`, `tests/conftest.py` or `tests/sim/`.
 - Every change of behaviour needs a test in `tests/` that fails without it. A test marked `xfail` for this issue is that test: remove the mark. Never weaken or skip another test.
 - Change a snapshot only for the entities you meant to change.
 - A changed entity, option or register also changes its page in `docs/`.

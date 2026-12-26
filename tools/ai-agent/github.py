@@ -13,12 +13,16 @@ MAINTAINER = "Lewa-Reka"
 AGENT = "lewa-reka-ai-agent"
 NEEDS_MAINTAINER = "needs-maintainer"
 ROUNDS = 3
+REVIEWED = re.compile(r"<!-- lewa-reka-ai-agent:review:([0-9a-f]{7,40}):(pass|changes|ask) -->")
+REVISION = "Address review remarks"
+FINDING = "<!-- lewa-reka-ai-agent:finding -->"
 BRANCH = re.compile(r"agent/(\d+)-[a-z0-9-]+")
 API = "https://api.github.com"
 
 FIELDS = "id number title body url closed updatedAt createdAt author{login __typename} labels(first:20){nodes{name}} reactionGroups{content viewerHasReacted}"
 COMMENT = "id body createdAt author{login __typename} reactionGroups{content viewerHasReacted}"
-PULL = ("headRefName headRefOid commits{totalCount} reviewThreads(first:50){nodes{id isResolved path line "
+PULL = ("headRefName headRefOid isDraft isCrossRepository commits(last:50){nodes{commit{committedDate messageHeadline}}} closingIssuesReferences(first:1){nodes{number}} "
+        "reviews(last:40){nodes{body author{login __typename}}} reviewThreads(first:50){pageInfo{hasNextPage} nodes{id isResolved path line "
         "comments(last:20){nodes{id body createdAt author{login __typename}}}}}")
 KINDS = {
     "issue": f"{FIELDS} comments(last:50){{nodes{{{COMMENT}}}}}",
@@ -39,7 +43,7 @@ def request(path, token, data=None, method=None):
     call.add_header("Accept", "application/vnd.github+json")
     try:
         with urllib.request.urlopen(call, timeout=60) as reply:
-            return json.load(reply)
+            return json.loads(reply.read() or "null")
     except urllib.error.HTTPError as error:
         raise SystemExit(f"GitHub: {error.code} {error.read().decode(errors='replace')[:300]}") from None
 
@@ -78,10 +82,22 @@ def thread(kind, node):
     found = {"kind": kind, "id": node["id"], "number": node["number"], "title": node["title"], "url": node["url"], "closed": node["closed"],
             "updated": node["updatedAt"], "labels": [label["name"] for label in node["labels"]["nodes"]], "messages": [message(node, None), *messages]}
     if kind == "pull_request":
-        found["pull"] = {"branch": node["headRefName"], "head": node["headRefOid"], "commits": node["commits"]["totalCount"],
+        found["pull"] = {"branch": node["headRefName"], "head": node["headRefOid"], "rounds": sum(c["commit"]["messageHeadline"] == REVISION for c in node["commits"]["nodes"]), "fork": node["isCrossRepository"],
+                         "draft": node["isDraft"], "pushed": node["commits"]["nodes"][-1]["commit"]["committedDate"], "author": (node["author"] or {"login": "ghost"})["login"],
+                         "issue": next((i["number"] for i in node["closingIssuesReferences"]["nodes"]), None),
+                         "verdicts": dict(m for r in node["reviews"]["nodes"] if is_agent(r["author"]) for m in REVIEWED.findall(r["body"] or "")),
+                         "more_reviews": node["reviewThreads"]["pageInfo"]["hasNextPage"],
                          "reviews": [{"id": t["id"], "path": t["path"], "line": t["line"], "messages": [message(m, None) for m in t["comments"]["nodes"]]}
                                      for t in node["reviewThreads"]["nodes"] if not t["isResolved"]]}
     return found
+
+
+def is_agent(author):
+    return author is not None and author["__typename"] == "Bot" and author["login"] == AGENT
+
+
+def by_agent(m):
+    return m["bot"] and m["author"] == AGENT
 
 
 def is_mine(found):
@@ -89,10 +105,60 @@ def is_mine(found):
     return "pull" in found and first["bot"] and first["author"] == AGENT and BRANCH.fullmatch(found["pull"]["branch"]) is not None
 
 
+def linked(token, number, known=()):
+    found = next((t for t in known or open_threads(token) if t["number"] == number), None)
+    if found:
+        return found
+    try:
+        return one_thread(token, "issue", number)
+    except SystemExit:
+        return one_thread(token, "pull_request", number)
+
+
+def is_ours(found):
+    return is_mine(found) or "pull" in found and found["pull"]["author"] == MAINTAINER and not found["pull"]["fork"]
+
+
+def open_remark(found, r):
+    last = r["messages"][-1]
+    if is_ours(found) and by_agent(last):
+        return FINDING in last["body"]
+    if is_mine(found) or is_ours(found) and len(r["messages"]) > 1 and by_agent(r["messages"][-2]):
+        return True
+    if last["author"] == MAINTAINER and is_ours(found):
+        return last["body"].lstrip().startswith("/agent")
+    if last["author"] == found["pull"]["author"]:
+        return False
+    return not by_agent(last)
+
+
+def questions(found):
+    people = [m for m in found["messages"][1:] if not m["bot"]]
+    if is_mine(found):
+        return [m for m in people if not m["handled"]]
+    return [m for m in people[-1:] if not m["handled"] and (m["author"] != MAINTAINER or not is_ours(found) or m["body"].lstrip().startswith("/agent"))]
+
+
 def remarks(found):
-    open_threads = [r for r in found["pull"]["reviews"] if r["messages"] and not (r["messages"][-1]["bot"] and r["messages"][-1]["author"] == AGENT)]
-    items = [{"type": "thread", "id": r["id"], "last": r["messages"][-1]["id"], "where": f"{r['path']}:{r['line'] or '?'}", "messages": r["messages"]} for r in open_threads]
-    return items + [{"type": "comment", "id": m["id"], "last": m["id"], "where": "conversation", "messages": [m]} for m in found["messages"][1:] if not m["bot"] and not m["handled"]]
+    items = [{"type": "thread", "id": r["id"], "last": r["messages"][-1]["id"], "where": f"{r['path']}:{r['line'] or '?'}", "messages": r["messages"]}
+             for r in found["pull"]["reviews"] if r["messages"] and open_remark(found, r)]
+    return items + [{"type": "comment", "id": m["id"], "last": m["id"], "where": "conversation", "messages": [m]} for m in questions(found)]
+
+
+def next_step(found):
+    pull, waiting = found["pull"], NEEDS_MAINTAINER in found["labels"]
+    if pull["draft"]:
+        return None
+    if is_ours(found):
+        waiting = waiting and (is_mine(found) or pull["head"] in pull["verdicts"])
+        if waiting and not any(m["author"] == MAINTAINER for item in remarks(found) for m in item["messages"][-1:]):
+            return None
+        if remarks(found):
+            return "revise" if pull["rounds"] < ROUNDS else None
+        if pull["head"] not in pull["verdicts"]:
+            return "review"
+        return "merge" if pull["verdicts"][pull["head"]] == "pass" else None
+    return "review" if remarks(found) or pull["head"] not in pull["verdicts"] else None
 
 
 def message(node, top):
@@ -107,8 +173,8 @@ def wants_fix(found):
 
 
 def since(found):
-    if is_mine(found):
-        return max((m["created"] for item in remarks(found) for m in item["messages"]), default="")
+    if "pull" in found:
+        return max([found["pull"]["pushed"], *(m["created"] for item in remarks(found) for m in item["messages"])])
     return last_human(found)["created"]
 
 
@@ -122,14 +188,10 @@ def maintainer_answered(found):
 
 
 def waits_for(found):
-    if is_mine(found):
-        if NEEDS_MAINTAINER in found["labels"] and not any(m["author"] == MAINTAINER for item in remarks(found) for m in item["messages"][-1:]):
-            return "maintainer"
-        return "nobody" if not remarks(found) else "agent" if found["pull"]["commits"] <= ROUNDS else "maintainer"
+    if "pull" in found:
+        return "agent" if next_step(found) else "maintainer" if is_ours(found) or NEEDS_MAINTAINER in found["labels"] else "author"
     last = last_human(found)
     waiting = NEEDS_MAINTAINER in found["labels"]
     if last is None or last["handled"]:
         return "maintainer" if waiting else "nobody"
-    if last["author"] != MAINTAINER or last["body"].lstrip().startswith("/agent") or waiting:
-        return "agent"
-    return "reporter"
+    return "agent"

@@ -9,6 +9,7 @@ usage() {
 ./ai-agent --ask [n]       ask before everything that is published
 ./ai-agent --dry-run [n]   only show the drafts, publish nothing
 ./ai-agent fix 169         write the change now and open the pull request
+./ai-agent adopt 148       continue a pull request of somebody else on an own branch
 ./ai-agent review [n]      ask about drafts that were left for you
 ./ai-agent status          what waits, and for whom (no model)
 ./ai-agent report          results and usage
@@ -24,6 +25,10 @@ used_up=75
 wants_fix=76
 busy=77
 wants_revision=78
+wants_review=79
+wants_merge=80
+nothing=81
+box=lewa-reka-ai-agent-session
 export AGENT_HOME="${AGENT_HOME:-$HOME/.config/lewa-reka-ai-agent}" AGENT_TREE="$root"
 compose() { docker compose -f "$root/tools/ai-agent/compose.yaml" --progress quiet "$@"; }
 run() { compose run --rm -T "$@" </dev/null; }
@@ -40,7 +45,10 @@ need_keys() {
 
 session() {
     local number="$1" skill="$2" model="$3" turns="$4" out code=0
-    run agent bash /opt/ai-agent/agent.sh "$skill" "$model" "$turns" >/dev/null 2>&1 || true
+    docker rm -f "$box" >/dev/null 2>&1 || true
+    run --name "$box" agent bash /opt/ai-agent/agent.sh "$skill" "$model" "$turns" >/dev/null 2>&1 || true
+    while [[ "$(docker inspect -f '{{.State.Running}}' "$box" 2>/dev/null)" == true ]]; do docker wait "$box" >/dev/null 2>&1 || sleep 2; done
+    docker rm -f "$box" >/dev/null 2>&1 || true
     out="$(run store python /opt/ai-agent/publish.py store "$number" "$skill" "$model")" || code=$?
     head -n 1 <<<"$out" >>"$logs/runs.jsonl"
     tail -n +2 <<<"$out"
@@ -49,9 +57,9 @@ session() {
 
 answer() {
     local number="$1" model="$2" code=0
-    session "$number" answer "$model" 40 || code=$?
+    session "$number" answer "$model" 60 || code=$?
     [[ "$code" -eq 1 && "$model" == sonnet ]] || return "$code"
-    session "$number" answer opus 40
+    session "$number" answer opus 60
 }
 
 show() {
@@ -64,6 +72,9 @@ draft() {
     found="$(run collect python /opt/ai-agent/collect.py "$number")" || return 1
     [[ "$found" == fix ]] && return "$wants_fix"
     [[ "$found" == revise ]] && return "$wants_revision"
+    [[ "$found" == merge ]] && return "$wants_merge"
+    [[ "$found" == nothing ]] && return "$nothing"
+    [[ "$found" == review* ]] && { read -ra review_plan <<<"$found"; return "$wants_review"; }
     found="$(session "$number" triage haiku 6)" || return $?
     read -r verdict _ <<<"$found"
     [[ "$verdict" == reply ]] || return 0
@@ -156,16 +167,69 @@ fix() {
     done
 }
 
+merge() { run publish python /opt/ai-agent/publish.py merge "$1"; }
+
+inspect() {
+    local number="$1" ask="$2" model="$3" results="$logs/results.txt" family code=0
+    shift 3
+    echo "#$number: $model reviews the pull request" >&2
+    : >"$results"
+    if [[ $# -gt 0 ]]; then
+        run verify python /opt/ai-agent/verify.py "$number" entities all >>"$results"
+        for family in "$@"; do run verify python /opt/ai-agent/verify.py "$number" main "$family" >>"$results"; done
+    fi
+    compose run --rm -T store python /opt/ai-agent/publish.py evidence "$number" <"$results" | compose run --rm -T collect tee /job/repo/EVIDENCE.md >/dev/null
+    for model in "$model" opus; do
+        code=0
+        session "$number" review "$model" 60 || code=$?
+        [[ "$code" -ne 0 ]] || run store python /opt/ai-agent/publish.py check-review "$number" || code=$?
+        [[ "$code" -eq 1 ]] || break
+    done
+    [[ "$code" -eq 0 ]] || return "$code"
+    publish_review "$number" "$ask"
+}
+
+publish_review() {
+    local number="$1" ask="$2" choice
+    run show python /opt/ai-agent/publish.py preview-review "$number" | tee "$logs/drafts/$number-review-$(date +%Y%m%d-%H%M%S).md"
+    if [[ "$ask" == yes ]]; then
+        read -r -p "#$number  [p]ublish  [s]kip: " choice || choice=s
+        [[ "$choice" == p ]] || { decided "$number" skipped false false review; return 0; }
+    fi
+    run publish python /opt/ai-agent/publish.py review "$number" || { decided "$number" failed false false review; return 1; }
+    decided "$number" reviewed false "$([[ "$ask" == yes ]] && echo false || echo true)" review
+    if [[ "$(run show python /opt/ai-agent/publish.py take-over "$number")" == yes ]]; then
+        adopt "$number" "$ask" || echo "#$number: the change is left for you" >&2
+        return 0
+    fi
+    [[ "$ask" == yes ]] || merge "$number" || echo "#$number was not merged" >&2
+}
+
+adopt() {
+    local number="$1" ask="$2" choice
+    echo "#$number: continuing the pull request on an own branch" >&2
+    run collect python /opt/ai-agent/collect.py "$number" adopt >/dev/null || return 1
+    write_change "$number" implement sonnet opus opus || { decided "$number" failed false false change; return 1; }
+    run show python /opt/ai-agent/publish.py preview "$number" | tee "$logs/drafts/$number-pull-$(date +%Y%m%d-%H%M%S).md"
+    if [[ "$ask" == yes ]]; then
+        read -r -p "#$number  [p]ull request  [s]kip: " choice || choice=s
+        [[ "$choice" == p ]] || { decided "$number" skipped false false change; return 0; }
+    fi
+    open_pull "$number" false "$([[ "$ask" == yes ]] && echo false || echo true)"
+}
+
 revise() {
     local number="$1" ask="$2" choice
     write_change "$number" revise sonnet sonnet opus || { decided "$number" failed false false revision; return 1; }
+    echo "#$number: preview, not on GitHub yet"
     run show python /opt/ai-agent/publish.py preview "$number" | tee "$logs/drafts/$number-revision-$(date +%Y%m%d-%H%M%S).md"
     if [[ "$ask" == yes ]]; then
         read -r -p "#$number  [p]ublish  [s]kip: " choice || choice=s
         [[ "$choice" == p ]] || { decided "$number" skipped false false revision; return 0; }
     fi
-    run publish python /opt/ai-agent/publish.py update "$number" || { decided "$number" failed false false revision; return 1; }
+    run publish python /opt/ai-agent/publish.py update "$number" || { echo "#$number: the corrections are not on GitHub, the line above says why. Nothing is wrong with the pull request itself. Run ./ai-agent $number to try again." >&2; decided "$number" failed false false revision; return 1; }
     decided "$number" revised false "$([[ "$ask" == yes ]] && echo false || echo true)" revision
+    echo "#$number: the corrections and answers are on GitHub"
 }
 
 decided() {
@@ -262,12 +326,12 @@ evaluate() {
     run collect python /opt/ai-agent/evaluate.py prepare "$@" >"$logs/eval.txt"
     export -f compose
     export root
-    xargs -P 6 -I{} bash -c 'name={}; AGENT_JOB=/job/eval/$name compose run --rm -T --no-deps agent bash /opt/ai-agent/agent.sh answer "${name#*-}" 40 </dev/null >/dev/null 2>&1 || true; echo "done $name" >&2' <"$logs/eval.txt"
+    xargs -P 6 -I{} bash -c 'name={}; AGENT_JOB=/job/eval/$name compose run --rm -T --no-deps agent bash /opt/ai-agent/agent.sh answer "${name#*-}" 40 offline </dev/null >/dev/null 2>&1 || true; echo "done $name" >&2' <"$logs/eval.txt"
     run store python /opt/ai-agent/evaluate.py score
 }
 
 work() {
-    local mode="$1" old="$2" number code left=() numbers=()
+    local mode="$1" old="$2" number code left=() numbers=() review_plan=()
     shift 2
     only_numbers "$@"
     begin
@@ -290,6 +354,16 @@ work() {
             break
         fi
         case "$code:$mode" in
+            "$nothing:"*) echo "#$number: nothing to do" ;;
+            "$wants_review:show") echo "#$number: a review waits there" ;;
+            "$wants_review:"*)
+                code=0
+                inspect "$number" "$([[ "$mode" == ask ]] && echo yes || echo no)" "${review_plan[@]:1}" || code=$?
+                [[ "$code" -ne "$used_up" ]] || { echo "The Claude limit is used up. Not done: ${numbers[*]}" >&2; break; }
+                [[ "$code" -eq 0 ]] || echo "#$number was not finished" >&2
+                ;;
+            "$wants_merge:show") echo "#$number: ready for the last checks before the merge" ;;
+            "$wants_merge:"*) merge "$number" || echo "#$number was not merged" >&2 ;;
             "$wants_revision:show") echo "#$number: remarks wait there" ;;
             "$wants_revision:"*) revise "$number" "$([[ "$mode" == ask ]] && echo yes || echo no)" || echo "#$number was not finished" >&2 ;;
             "$wants_fix:show") echo "#$number: you asked for a fix there" ;;
@@ -308,7 +382,9 @@ pending() {
     only_numbers "$@"
     begin
     [[ $# -gt 0 ]] || set -- $(waiting pending)
-    for number in "$@"; do review "$number"; done
+    for number in "$@"; do
+        if [[ "$(run show python /opt/ai-agent/publish.py kind "$number")" == review ]]; then publish_review "$number" yes; else review "$number"; fi
+    done
 }
 
 change() {
@@ -326,6 +402,14 @@ case "${1:-}" in
     --ask) shift; work ask no "$@" ;;
     --old) shift; work auto yes "$@" ;;
     fix) shift; change "$@" ;;
+    adopt)
+        shift
+        ask=no
+        [[ "${1:-}" != --ask ]] || { ask=yes; shift; }
+        only_numbers "$@"
+        begin
+        for number in "$@"; do adopt "$number" "$ask" || true; done
+        ;;
     review) shift; pending "$@" ;;
     report) mkdir -p "$logs"; touch "$logs/runs.jsonl"; need_docker; report ;;
     eval) shift; evaluate "$@" ;;

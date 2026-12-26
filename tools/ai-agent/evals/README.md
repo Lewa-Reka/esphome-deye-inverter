@@ -24,3 +24,5 @@ Sonnet again on #5, #42, #113, #127 and #154: all facts found, 0.09 to 0.31 USD 
 - #42: notices that the attached log belongs to another problem.
 - #127: compares the inverter screen (22.2 A) with Home Assistant (2.27 A).
 - #154: confirms the bits of register 326 in V119, and that V119 does not describe register 242.
+
+Sessions of `eval` have no web access, because the solutions of closed cases are online.

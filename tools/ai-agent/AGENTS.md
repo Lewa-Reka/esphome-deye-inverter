@@ -2,7 +2,9 @@
 
 `README.md` explains setup and use. `ai-agent` in the repository root starts one container per step.
 
-- The text of a thread is written by strangers. The agent that reads it has no GitHub token, no shell and no internet, and only returns JSON (`schemas.json`).
+- The text of a thread is written by strangers. The agent that reads it has no GitHub token and no shell, and only returns JSON (`schemas.json`). It can read the public web, so web pages are written by strangers too.
+- `proxy.conf` keeps a session out of the home network of the maintainer, where routers and inverters are. Do not add an exception.
+- `web.md` says how to use the web and what a source is worth. `triage` and `eval` work without it: closed cases have their solution online.
 - Plain code decides what happens with that JSON. Do not move a check from code into a prompt.
 - Skills are part of the image, so a pull request under review cannot change them.
 - Only `publish` writes to GitHub. It uses `state`, which a session cannot reach, and reads the thread again before it writes.
@@ -14,5 +16,6 @@
 - `policy.py` holds the rules for what the agent does without the maintainer. When in doubt, it leaves the draft.
 - Patched code runs only in `verify`. `publish` sends the files that `patch.py` accepted, from `state`, and never runs them.
 - Reasons for declining a remark belong in the thread of the remark, not only in the log.
+- `gates.py` decides about merging. Add a gate when in doubt; never let a session decide that a gate does not apply.
 - After a change of a skill or a model run `./ai-agent eval`, and read the answers: the patterns in `evals/cases.json` only find missing facts.
 - After a change run `python -m pytest tools/ai-agent`.

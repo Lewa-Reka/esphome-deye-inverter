@@ -35,6 +35,15 @@ def current(thread):
     return fingerprint(load(thread["number"], "thread")) == fingerprint(thread)
 
 
+def review_waits(thread, remarks):
+    here = folder(thread["number"])
+    if not (here / "review.json").exists() or not (here / "pull.json").exists():
+        return False
+    meta, head = load(thread["number"], "pull"), thread["pull"]["head"]
+    same = meta["head"] == head and [item["last"] for item in meta["items"]] == [item["last"] for item in remarks]
+    return same and head not in thread["pull"]["verdicts"] and fingerprint(load(thread["number"], "thread")) == fingerprint(thread)
+
+
 def begin(thread, commit, **more):
     new, old = staged(thread["number"]), folder(thread["number"])
     shutil.rmtree(new, ignore_errors=True)

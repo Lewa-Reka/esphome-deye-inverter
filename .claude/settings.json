@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "disableBypassPermissionsMode": "disable",
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true,
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(gh pr view *)",
+      "Bash(gh pr list *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh issue view *)",
+      "Bash(gh issue list *)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "Bash(./ai-agent status)",
+      "Bash(./ai-agent report)",
+      "Bash(./ai-agent test *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(git reset *)",
+      "Bash(git clean *)",
+      "Bash(git branch -D *)",
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh pr comment *)",
+      "Bash(gh pr review *)",
+      "Bash(gh issue comment *)",
+      "Bash(gh issue close *)",
+      "Bash(gh release *)",
+      "Bash(gh workflow *)",
+      "Bash(gh secret *)",
+      "Bash(gh repo *)",
+      "Bash(gh auth *)",
+      "Bash(gh api *)",
+      "Bash(docker *)",
+      "Bash(*esphome* run *)",
+      "Bash(*esphome* upload *)",
+      "Read(/local.*)",
+      "Edit(/.claude/**)",
+      "Edit(/.github/workflows/**)",
+      "Edit(/tools/ai-agent/managed-settings.json)"
+    ],
+    "deny": [
+      "Read(/secrets.yaml)",
+      "Read(~/.ssh/**)",
+      "Read(~/.gnupg/**)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.config/lewa-reka-ai-agent/**)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.git-credentials)",
+      "Read(~/.netrc)",
+      "Read(~/.claude/.credentials.json)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f)",
+      "Bash(git push * +*)",
+      "Bash(gh repo delete *)",
+      "Bash(gh auth token *)",
+      "Bash(sudo *)"
+    ]
+  },
+  "enableAllProjectMcpServers": false,
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "excludedCommands": ["docker *", "./ai-agent *", "gh *", "git fetch *", "git pull *", "git push *"],
+    "filesystem": {
+      "denyRead": ["~/Repositories", "~/.config", "~/.claude.json", "~/.bash_history", "~/.zsh_history", "/mnt"],
+      "allowRead": ["./"],
+      "allowWrite": ["~/.cache/uv", "~/.local/share/uv", "~/.platformio", "/tmp"]
+    },
+    "network": {
+      "allowedDomains": ["pypi.org", "files.pythonhosted.org", "github.com", "api.github.com", "*.githubusercontent.com", "api.registry.platformio.org", "dl.registry.platformio.org"]
+    }
+  }
+}

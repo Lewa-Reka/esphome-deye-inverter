@@ -19,6 +19,7 @@ def summary(entries):
              f"marked without an answer: {sum(e['outcome'] == 'marked' for e in decisions)}, skipped: {sum(e['outcome'] == 'skipped' for e in decisions)}, left for you: {sum(e['outcome'] == 'left' for e in decisions)}"]
     changes = [e for e in entries if e["kind"] == "change"]
     lines.append(f"code changes: {sum(e['outcome'] == 'pull_request' for e in changes)} pull requests, {sum(e['outcome'] == 'skipped' for e in changes)} skipped, {sum(e['outcome'] == 'failed' for e in changes)} failed")
+    lines.append(f"pull requests reviewed: {sum(e['kind'] == 'review' and e['outcome'] == 'reviewed' for e in entries)}")
     lines.append(f"rounds of review remarks answered: {sum(e['kind'] == 'revision' and e['outcome'] == 'revised' for e in entries)}")
     for model in sorted({e["model"] for e in sessions}):
         used = [e for e in sessions if e["model"] == model]

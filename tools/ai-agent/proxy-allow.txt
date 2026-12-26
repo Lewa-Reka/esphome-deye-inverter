@@ -1,2 +1,0 @@
-^api\.anthropic\.com$
-^platform\.claude\.com$
