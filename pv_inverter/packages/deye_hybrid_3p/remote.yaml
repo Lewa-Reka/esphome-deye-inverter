@@ -12,9 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Optional 3P HV package: remote mode. Read docs/REMOTE_MODE.md before use. Not included by default.
-# Writes are blocked unless "Allow Remote Mode (AT YOUR OWN RISK)" is on.
-
 substitutions:
   remote_mode_update_interval: 5s
   func_require_remote_mode_unlock: |-
