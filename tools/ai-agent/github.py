@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -145,9 +146,20 @@ def remarks(found):
     return items + [{"type": "comment", "id": m["id"], "last": m["id"], "where": "conversation", "messages": [m]} for m in questions(found)]
 
 
+def failed_mark(found):
+    last = last_human(found)
+    state = sorted([found["pull"]["head"], *(item["last"] for item in remarks(found))]) if "pull" in found else [last["id"] if last else ""]
+    return f"<!-- lewa-reka-ai-agent:failed:{hashlib.sha256(' '.join(state).encode()).hexdigest()[:16]} -->"
+
+
+def gave_up(found):
+    mark = failed_mark(found)
+    return any(by_agent(m) and mark in m["body"] for m in found["messages"])
+
+
 def next_step(found):
     pull, waiting = found["pull"], NEEDS_MAINTAINER in found["labels"]
-    if pull["draft"]:
+    if pull["draft"] or gave_up(found):
         return None
     if is_ours(found):
         waiting = waiting and (is_mine(found) or pull["head"] in pull["verdicts"])

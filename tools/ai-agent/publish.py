@@ -24,7 +24,7 @@ PERMISSIONS = {
     "discussion": {"issues": "write", "discussions": "write"},
 }
 NOTHING = {"action": "nothing", "comment": "", "labels": [], "evidence": [], "topics": [], "doubt": ""}
-FAILED, CHANGED, BLOCKED, USED_UP = 1, 3, 4, 75
+FAILED, CHANGED, BLOCKED, UNDECLARED, USED_UP = 1, 3, 4, 6, 75
 
 
 class Stop(Exception):
@@ -74,10 +74,10 @@ def store(number, skill, model):
         reply = {"is_error": True, "result": "the session left no result"}
     output = reply.get("structured_output")
     good = not reply.get("is_error") and output is not None and fits(output, json.loads(SCHEMAS.read_text())[skill]) and complete(skill, output)
+    text = "" if good else str(reply.get("result") or reply.get("subtype") or "the result does not fit the schema")[:300]
     print(json.dumps({"time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "kind": "session", "number": int(number), "skill": skill, "model": model,
-                      "turns": reply.get("num_turns"), "usd": reply.get("total_cost_usd"), "ok": good}))
+                      "turns": reply.get("num_turns"), "usd": reply.get("total_cost_usd"), "ok": good} | ({} if good else {"error": text})))
     if not good:
-        text = str(reply.get("result") or reply.get("subtype") or "the result does not fit the schema")[:300]
         raise Stop(USED_UP if LIMIT.search(text) else FAILED, f"{skill}: {text}")
     drafts.keep(number, skill, output)
     if skill == "triage":
@@ -198,6 +198,25 @@ def publish(number, text):
     print("handled")
 
 
+def failed(number, reason):
+    folder = drafts.staged(number) if drafts.staged(number).exists() else drafts.folder(number)
+    stored = json.loads((folder / "thread.json").read_text())
+    token = github.app_token(PERMISSIONS[stored["kind"]])
+    now = github.one_thread(token, stored["kind"], number)
+    if now["closed"]:
+        return
+    last, mark = github.last_human(stored), github.failed_mark(stored)
+    if not any(github.by_agent(m) and mark in m["body"] for m in now["messages"]):
+        shown = "The reason looks like it contains a secret. It is only in the local log." if SECRET.search(reason) else reason.strip()[:1500]
+        shown = shown.replace("@", "@\u200b").replace("```", "~~~").replace("<!--", "< !--")
+        text = (f"@{MAINTAINER}, I could not finish this change, so nothing was pushed. The last result:\n\n```text\n{shown}\n```\n\n"
+                "I do not try it again by myself. Answer with `/agent` and what to do differently, and I start again.")
+        print("reason published", comment(token, stored, last or {"top": None}, f"{text}{FOOTER}\n{mark}"))
+    github.graphql(token, "mutation($id:ID!,$labels:[ID!]!){addLabelsToLabelable(input:{labelableId:$id,labelIds:$labels}){clientMutationId}}", id=stored["id"], labels=label_ids(token, [NEEDS_MAINTAINER]))
+    if stored["kind"] != "pull_request" and last:
+        github.graphql(token, "mutation($id:ID!){addReaction(input:{subjectId:$id,content:EYES}){clientMutationId}}", id=last["id"])
+
+
 def main():
     command, number, *rest = sys.argv[1:]
     try:
@@ -224,6 +243,8 @@ def main():
 
             {"evidence": lambda n: reviewing.evidence(n, sys.stdin), "check-review": reviewing.check, "preview-review": reviewing.preview,
              "review": reviewing.publish_review, "merge": reviewing.merge, "take-over": reviewing.take_over}[command](number)
+        elif command == "failed":
+            failed(number, sys.stdin.read())
         elif command == "publish":
             publish(number, sys.stdin.read())
     except Stop as stop:

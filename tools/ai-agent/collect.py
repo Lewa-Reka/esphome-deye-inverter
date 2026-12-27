@@ -158,11 +158,12 @@ def main():
     if sys.argv[1] == "status":
         for thread in found:
             print(f"{waits_for(thread):10} #{thread['number']:<4} {thread['kind']:13} {thread['updated'][:10]}  {thread['title'][:80]}")
-    elif sys.argv[1] in ("queue", "new", "pending"):
+    elif sys.argv[1] in ("queue", "new", "loop", "pending"):
         waiting = [thread for thread in found if waits_for(thread) == "agent" and kept(thread) == (sys.argv[1] == "pending")]
-        if sys.argv[1] == "new":
+        if sys.argv[1] in ("new", "loop") and sys.argv[2:]:
             waiting = [thread for thread in waiting if is_ours(thread) or since(thread) >= sys.argv[2]]
-        print(" ".join(str(thread["number"]) for thread in sorted(waiting, key=since, reverse=True)))
+        state = lambda thread: f"@{since(thread)}@{next_step(thread) if 'pull' in thread else 'answer'}" if sys.argv[1] == "loop" else ""
+        print(" ".join(f"{thread['number']}{state(thread)}" for thread in sorted(waiting, key=since, reverse=True)))
     else:
         match = [thread for thread in found if thread["number"] == int(sys.argv[1])]
         if not match:

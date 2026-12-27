@@ -10,7 +10,7 @@
 - Only `publish` writes to GitHub. It uses `state`, which a session cannot reach, and reads the thread again before it writes.
 - `store` checks the result of a session against `schemas.json` and copies it to `state`.
 - No step falls back to the maintainer's own GitHub login. A missing key is an error.
-- No daemon, queue or database. What was handled is on GitHub. `drafts.py` keeps unfinished work in a local volume; losing it only costs a new session.
+- No daemon, queue or database. `--loop` runs in the terminal, tries each state of a thread once, and ends when nothing waits. What was handled is on GitHub. `drafts.py` keeps unfinished work in a local volume; losing it only costs a new session.
 - A draft belongs to the exact thread it was made for. A new or edited message makes it stale, and a new draft replaces it only when it is complete.
 - Keep skills short: only what a model cannot see in the code. Models are chosen in `ai-agent`.
 - `policy.py` holds the rules for what the agent does without the maintainer. When in doubt, it leaves the draft.
