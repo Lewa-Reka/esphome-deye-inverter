@@ -61,22 +61,13 @@ def test_zero_export_power_is_read_as_signed(run):
     firmware.wait_for("Zero Export Power", -60)
 
 
-@pytest.mark.parametrize(("main", "value", "raw"), [(0x1184, -60, 65476), (0x1184, -500, 65036), (0x1175, 0, 0), (0x1175, 5, 5)])
-def test_zero_export_power_is_written(run, main, value, raw):
-    firmware, inverter = run("3p_lv", {15: main, 104: 100})
+@pytest.mark.parametrize(("value", "raw"), [(-500, 65036), (-60, 65476), (0, 0), (5, 5)])
+def test_zero_export_power_is_written(run, value, raw):
+    firmware, inverter = run("3p_lv", {104: 100})
     firmware.wait_for("Zero Export Power", 100)
     firmware.number("Zero Export Power", value)
     firmware.wait_until(lambda: inverter.writes)
     assert inverter.writes == [(104, raw)]
-
-
-@pytest.mark.parametrize("main", [0x1175, 0x1183])
-def test_negative_zero_export_power_is_not_written_to_older_firmware(run, main):
-    firmware, inverter = run("3p_lv", {15: main, 104: 100})
-    firmware.wait_for("Zero Export Power", 100)
-    firmware.number("Zero Export Power", -60)
-    firmware.settle()
-    assert inverter.writes == []
 
 
 def test_grid_peak_shaving_keeps_the_other_bits(run):

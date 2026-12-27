@@ -77,9 +77,10 @@ def test_safe_mode_writes_the_defaults_and_disables_remote_mode(run):
     assert sorted(inverter.writes) == expected
 
 
-def test_zero_export_power_keeps_its_scale(run):
+def test_zero_export_power_keeps_its_scale_and_minimum(run):
     firmware, inverter = run("3p_hv", {104: 5})
     firmware.wait_for("Zero Export Power", 50)
+    firmware.number("Zero Export Power", -60)
     firmware.number("Zero Export Power", 100)
     firmware.wait_until(lambda: inverter.writes)
     assert inverter.writes == [(104, 10)]

@@ -113,7 +113,6 @@ number:
     step: 10
     value_type: U_WORD
     min_value: 20
-    write_lambda: return x * 0.1f;
   - id: !extend time_of_use_1_out_power
     multiply: 0.1
     step: 10
