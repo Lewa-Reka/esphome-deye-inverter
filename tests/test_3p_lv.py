@@ -56,6 +56,16 @@ def test_safe_mode_stays_off_when_home_assistant_returns(run):
     assert inverter.writes == []
 
 
+@pytest.mark.parametrize(
+    ("gen_port_use", "pv", "generator", "output", "losses"),
+    [(0, 1000, 2000, -1100, 100), (1, 4000, 3300, 3800, 200), (2, 1000, 2000, 2900, 100)],
+    ids=["generator input", "smart load", "microinverter"],
+)
+def test_power_losses_follow_the_generator_port_use(run, gen_port_use, pv, generator, output, losses):
+    firmware, _ = run("3p_lv", {133: gen_port_use, 636: output & 0xFFFF, 667: generator, 672: pv})
+    firmware.wait_for("Power Losses", losses)
+
+
 def test_zero_export_power_is_read_as_signed(run):
     firmware, _ = run("3p_lv", {104: 65476})
     firmware.wait_for("Zero Export Power", -60)

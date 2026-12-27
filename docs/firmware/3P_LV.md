@@ -15,4 +15,5 @@ Versions are the middle part of `Device MAIN Firmware Version` (register 15).
 
 | Registers | Entity | Report | Missing |
 |---|---|---|---|
+| 133, 636, 667 | Power Losses | With a smart load on, losses read about -3100 W while the generator port read about +3300 W, so output power seems to include the smart load; the microinverter case is not measured ([#126](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/126)) | PV, battery, generator port and output power read at the same moment, with model and MAIN version, for each Generator Port Use |
 | 104 | Zero Export Power | The range of -500 to 500 W comes from user reports outside this project, with model and protocol version unknown; one user could not go below -20 W on MAIN 1184 | The limits on the screen, with model, MAIN and HMI version |
