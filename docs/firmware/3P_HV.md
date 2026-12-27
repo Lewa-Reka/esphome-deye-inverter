@@ -16,6 +16,7 @@ The energy entities stay unknown until register 15 has been read, because a wron
 
 | Registers | Entity | Report | Missing |
 |---|---|---|---|
-| 133, 636, 667 | Power Losses | The smart load and microinverter rules are not measured on HV ([#126](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/126)) | PV, battery, generator port and output power read at the same moment, with model and MAIN version, for each Generator Port Use |
+| 636, 667 | Power Losses | That output power is measured before the generator port is not measured on HV ([#126](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/126)) | PV, battery, generator port and output power read at the same moment, with model and MAIN version, for each Generator Port Use |
+| 133, 536-538 | Daily Losses, Total Losses | How the generator counters count with SmartLoad Output and Micro Inverter Input is not measured on HV ([#126](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/126)) | Generator, load and other energy counters over a day in each mode, with model and MAIN version |
 | 1100-1115 | [Remote mode](../REMOTE_MODE.md) (optional package) | Reported to work on SG01HP3: [#148](https://github.com/Lewa-Reka/esphome-deye-inverter/pull/148) | MAIN version, behaviour of modes 2 and 3 and of the watchdog |
 | 216 | Battery BMS Current | Reads 10 times too high on MAIN 1077: [#165](https://github.com/Lewa-Reka/esphome-deye-inverter/issues/165) | The same comparison on MAIN 1098 or newer |

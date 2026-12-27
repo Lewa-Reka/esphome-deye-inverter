@@ -18,7 +18,7 @@ This project automatically integrates with Home Assistant through the ESPHome AP
 - **Solar Production**: Panel voltage, current, and power for each string
 - **Battery**: Voltage, current, state of charge, temperature, and charging status
 - **Grid**: Voltage, current, frequency, power, and energy counters
-- **Load**: Consumption data and UPS power information. Power, daily and total losses include the inverter's own consumption and AC/DC conversion. On 3P, `Power Losses` follows **Generator Port Use**: `Generator Power Total` is subtracted for `Generator Input`, left out for `SmartLoad Output` and added for `Micro Inverter Input`. Daily and total losses do not depend on this setting
+- **Load**: Consumption data and UPS power information. Power, daily and total losses include the inverter's own consumption and AC/DC conversion. On 3P, daily and total losses add the generator energy only when **Generator Port Use** is `Generator Input` or `Micro Inverter Input`, and are unknown until this setting has been read. `Power Losses` does not depend on it
 - **Inverter**: Temperature, status, and operating parameters
 
 ### Controls
