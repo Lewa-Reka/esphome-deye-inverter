@@ -52,12 +52,12 @@ This is the easiest way to get started if you're using Home Assistant.
    ```yaml
    wifi_ssid: "YourWiFiSSID"
    wifi_password: "YourWiFiPassword"
-   pv_inverter_api_key: "your-32-character-api-key"
+   pv_inverter_api_key: "your-base64-encryption-key"
    pv_inverter_fallback_password: "your-fallback-password"
    ```
    You choose the `pv_inverter_*` values yourself. Do not look for them on the inverter: these secrets protect your ESP board.
-   - `pv_inverter_api_key`: the encryption key for Home Assistant and over-the-air (OTA) updates, 32 random bytes in base64. Use the key you noted in Step 2, or generate one on the [ESPHome API page](https://esphome.io/components/api/).
-   - `pv_inverter_fallback_password`: make one up, 8 to 64 characters. It is the password of the Wi-Fi hotspot the board opens when it cannot connect to your network.
+   - `pv_inverter_api_key`: the encryption key for Home Assistant and over-the-air (OTA) updates, 32 random bytes in base64 (44 characters). Use the key you noted in Step 2, or generate one on the [ESPHome API page](https://esphome.io/components/api/).
+   - `pv_inverter_fallback_password`: make one up, 8 to 63 characters. It is the password of the Wi-Fi hotspot the board opens when it cannot connect to your network.
 
    No separate OTA password is needed.
 2. Click **"EDIT"** on your newly created device
@@ -95,12 +95,12 @@ If you prefer using command line or don't have Home Assistant:
    ```yaml
    wifi_ssid: "YourWiFiSSID"
    wifi_password: "YourWiFiPassword"
-   pv_inverter_api_key: "your-32-character-api-key"
+   pv_inverter_api_key: "your-base64-encryption-key"
    pv_inverter_fallback_password: "your-fallback-password"
    ```
    You choose the `pv_inverter_*` values yourself, they do not come from the inverter:
-   - `pv_inverter_api_key`: 32 random bytes in base64, generate one on the [ESPHome API page](https://esphome.io/components/api/). It also protects over-the-air (OTA) updates, so no separate OTA password is needed.
-   - `pv_inverter_fallback_password`: make one up, 8 to 64 characters, for the Wi-Fi hotspot the board opens when it cannot connect to your network.
+   - `pv_inverter_api_key`: 32 random bytes in base64 (44 characters), generate one on the [ESPHome API page](https://esphome.io/components/api/). It also protects over-the-air (OTA) updates, so no separate OTA password is needed.
+   - `pv_inverter_fallback_password`: make one up, 8 to 63 characters, for the Wi-Fi hotspot the board opens when it cannot connect to your network.
 
 4. **Flash to ESP**:
    ```bash
