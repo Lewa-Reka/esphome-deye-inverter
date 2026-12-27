@@ -19,6 +19,7 @@ Handles open issues, pull requests and discussions with Claude Code: it answers,
 | `./ai-agent` | handles up to 5 threads that are new since its first start |
 | `./ai-agent --old` | the same, older threads too |
 | `./ai-agent 169 166` | the same for chosen threads |
+| `./ai-agent --loop [--old]` | repeats until every thread is merged, answered or left for you |
 | `./ai-agent --ask [n]` | asks before everything that is published |
 | `./ai-agent --dry-run [n]` | only shows the drafts |
 | `./ai-agent fix 169` | writes the change now and opens the pull request |
@@ -45,7 +46,13 @@ At the end it asks about everything that was left: `p` publishes, `e` opens the 
 
 A message that was dealt with gets the reaction 👀 of the App. The agent reads your comments as decisions, in issues and in pull requests; no command is needed. A comment that only talks to the reporter is left alone. `/agent fix` skips the question whether you want a change.
 
-Only one agent runs at a time. What was handled is on GitHub. Unfinished drafts are in a Docker volume, a copy and a log of all sessions in `.agent/`. Claude sessions count toward the limits of your Claude plan.
+Only one agent runs at a time. What was handled is on GitHub. Unfinished drafts are in a Docker volume, a copy and a log of all sessions in `.agent/`. The output of a session that failed is in `.agent/sessions/`. Claude sessions count toward the limits of your Claude plan.
+
+## Until everything is done
+
+One run does one step for a thread: it opens a pull request, or reviews it, or works in the remarks. `./ai-agent --loop` goes on with the next step, up to 5 threads in a round, with 10 minutes between rounds for CI and other reviewers (`AGENT_PAUSE` in seconds). It asks nothing. What it may publish and merge is the same as without `--loop`.
+
+It tries each state of a thread once; a new message or commit is a new state. Only a merge that waits for CI is tried again, after all other threads. It ends when nothing waits for it or the Claude limit is used up, and names what is left for you, also from earlier runs.
 
 ## Fixes
 
@@ -54,8 +61,10 @@ Whatever starts a fix, the steps are the same:
 1. A session edits a copy of `main`. It has no shell and may only change packages, docs and tests.
 2. `patch.py` takes the changed files and refuses everything else: other paths, `AGENTS.md`, the test tools, links, deletions, lost or skipped tests.
 3. `verify.py` runs all tests of the affected families in a container without network and secrets. A change of a package needs a test that fails on `main`. `entity_diff.py` compares every entity, and each difference must be declared.
-4. If something is wrong, the session gets the result and tries again: Sonnet twice, then Opus.
+4. If something is wrong, the session gets the result and tries again: Sonnet twice, then Opus. When only the declaration of a changed entity is missing, the same model gets one more try.
 5. The App opens the pull request. It names every changed entity and the open doubts. `Fixes #169` closes the issue with the merge; when the change solves only a part of it, the text says `Refs #169` instead. With `--ask` you see the diff first.
+
+When no version passes, the agent writes the last result into the thread, adds `needs-maintainer` and does not try again by itself. An answer that begins with `/agent` starts it again. With `--ask` nothing is written.
 
 ## Remarks on own pull requests
 

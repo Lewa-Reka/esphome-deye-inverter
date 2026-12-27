@@ -1251,6 +1251,8 @@ STUB = """#!/bin/bash
 echo "$*" >>"$LOG"
 case "$*" in
     inspect*) if [[ -n "${LINGERS:-}" ]] && ! grep -q "^wait" "$LOG"; then echo true; fi ;;
+    *"agent.sh ${CRASH:-none}"*) echo "boom" >&2 ;;
+    *"collect.py loop"*) grep -c "collect.py loop" "$LOG" >"$LOG.round"; eval "echo \"\\${ROUND_$(<"$LOG.round"):-}\"" ;;
     *"collect.py 76"*) echo fix ;;
     *"collect.py 77"*) echo revise ;;
     *"collect.py 78"*) echo "review sonnet 1p_lv" ;;
@@ -1258,20 +1260,21 @@ case "$*" in
     *"publish.py kind 78"*) echo review ;;
     *"publish.py take-over"*) echo "${TAKE:-no}" ;;
     *"publish.py review"*) echo "REVIEWED" >>"$LOG" ;;
-    *"publish.py merge"*) echo "MERGE" >>"$LOG" ;;
+    *"publish.py merge"*) echo "MERGE" >>"$LOG"; echo "${MERGED:-merged}" ;;
+    *"publish.py failed"*) echo "FAILED $(cat)" >>"$LOG" ;;
     *"publish.py evidence"*) cat >/dev/null; echo "what a program found" ;;
-    *"publish.py update"*) echo "UPDATED" >>"$LOG" ;;
+    *"publish.py update"*) [[ -z "${BLOCKED:-}" ]] || { echo "blocked: x" >&2; exit 4; }; echo "UPDATED" >>"$LOG" ;;
     *"publish.py ready"*) echo "${READY:-no}" ;;
     *"publish.py check"*) echo 1p_lv ;;
     *"publish.py judge"*) cat >/dev/null; count=$(grep -c "publish.py judge" "$LOG"); [[ "$count" -gt "${BAD:-0}" ]] || { echo "Tests fail" >&2; exit 1; } ;;
-    *"publish.py entities"*) cat >/dev/null; [[ -z "${UNDECLARED:-}" ]] || exit 1 ;;
+    *"publish.py entities"*) cat >/dev/null; count=$(grep -c "publish.py entities" "$LOG"); [[ "$count" -gt "${UNDECLARED:-0}" ]] || { echo "Declare it" >&2; exit 6; } ;;
     *" tee "*) echo "NOTE $(cat)" >>"$LOG" ;;
     *"publish.py pull"*) echo "OPENED" >>"$LOG"; echo "pull request https://github.com/x/pull/1" ;;
     *"collect.py queue"*) echo "${QUEUE:-1 2 3 4 5 6 7}" ;;
     *" store "*" triage "*) echo '{"kind":"session"}'; [[ " ${LIMIT_AT:-} " == *" $(grep -oE 'store [0-9]+' <<<"$*" | cut -d' ' -f2) "* ]] && exit 75; echo "${TRIAGE:-reply standard}" ;;
-    *" store "*) echo '{"kind":"session"}'; [[ "$*" == *sonnet* && -n "${SONNET_FAILS:-}" ]] && exit 1 ;;
+    *" store "*) echo '{"kind":"session"}'; [[ -n "${CRASH:-}" && "$*" == *" $CRASH "* ]] && { echo "no result" >&2; exit 1; }; [[ " ${LIMIT_AT:-} " == *" $(grep -oE 'store [0-9]+' <<<"$*" | cut -d' ' -f2) "* ]] && exit 75; [[ "$*" == *sonnet* && -n "${SONNET_FAILS:-}" ]] && exit 1 ;;
     *"collect.py new"*) echo "${NEW-8 9}" ;;
-    *"collect.py pending"*) echo "9" ;;
+    *"collect.py pending"*) echo "${PENDING-9}" ;;
     *"publish.py decide"*)
         if [[ " ${ASK:-} " == *" ${*: -1} "* ]]; then printf 'ask\\ndoubt: x\\n'; elif [[ " ${FIX:-} " == *" ${*: -1} "* ]]; then printf 'fix\\n\\n'; else printf 'publish\\n\\n'; fi ;;
     *"publish.py proposed"*) [[ " ${FIX:-} " == *" ${*: -1} "* ]] && echo yes || echo no ;;
@@ -1299,7 +1302,7 @@ def start(tmp_path):
     def go(*args, answers="", **env):
         log = tmp_path / "log"
         log.write_text("")
-        env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "HOME": str(tmp_path), "AGENT_HOME": str(keys), "LOG": str(log), "EDITOR": str(tmp_path / "editor")} | env
+        env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "HOME": str(tmp_path), "AGENT_HOME": str(keys), "LOG": str(log), "EDITOR": str(tmp_path / "editor"), "AGENT_PAUSE": "0"} | env
         done = subprocess.run(["bash", str(tree / "ai-agent"), *args], input=answers, capture_output=True, text=True, env=env, timeout=60)
         runs = tree / ".agent/runs.jsonl"
         decisions = [d for d in map(json.loads, runs.read_text().splitlines()) if d["kind"] != "session"] if runs.exists() else []
@@ -1425,8 +1428,15 @@ def test_fix_sends_the_result_back_and_ends_after_three_versions(start):
 
 
 def test_undeclared_entities_are_found_before_the_slow_tests(start):
-    _, log, _ = start("fix", "7", UNDECLARED="1")
+    _, log, _ = start("fix", "7", UNDECLARED="9")
     assert "entities all" in log and "change 1p_lv" not in log
+
+
+def test_a_missing_declaration_costs_one_more_try_of_the_same_model(start):
+    _, log, _ = start("fix", "7", UNDECLARED="9")
+    assert re.findall(r"agent.sh implement (\w+)", log) == ["sonnet", "sonnet", "sonnet", "opus"]
+    _, log, _ = start("77", BAD="2", UNDECLARED="1")
+    assert re.findall(r"agent.sh revise (\w+)", log) == ["sonnet", "sonnet", "sonnet", "opus"] and "UPDATED" in log
 
 
 def test_a_finished_change_is_not_written_again(start):
@@ -1486,3 +1496,157 @@ def test_a_wanted_pull_request_is_continued_on_an_own_branch(start):
     assert "MERGE" not in log
     _, log, _ = start("--ask", "78", TAKE="yes", answers="p\ns\n")
     assert "agent.sh implement" in log and "OPENED" not in log
+
+
+@pytest.mark.parametrize("args", [("fix", "7"), ("76",), ("77",), ("78",)])
+def test_the_reason_for_a_failed_change_goes_to_github(start, args):
+    _, log, decisions = start(*args, BAD="9", TAKE="yes")
+    assert log.count("FAILED Tests fail") == 1 and decisions[-1]["outcome"] == "failed"
+
+
+def test_with_ask_a_failure_is_not_published(start):
+    _, log, decisions = start("--ask", "77", BAD="9")
+    assert "FAILED" not in log and decisions[-1]["outcome"] == "failed"
+
+
+def test_a_blocked_correction_is_reported(start):
+    _, log, _ = start("77", BLOCKED="1")
+    assert "FAILED blocked: x" in log and "UPDATED" not in log
+
+
+def test_a_used_up_limit_is_not_a_failed_change(start):
+    done, log, decisions = start("77", "78", LIMIT_AT="77")
+    assert "FAILED" not in log and decisions == [] and "Not done: 77 78" in done.stderr and "collect.py 78" not in log
+
+
+def test_the_output_of_a_failed_session_is_kept(start, tmp_path):
+    start("78", CRASH="review")
+    kept = sorted((tmp_path / "tree/.agent/sessions").iterdir(), key=lambda path: path.name.split("-", 2)[2])
+    assert [path.name.split("-", 2)[2] for path in kept] == ["78-review-opus.log", "78-review-sonnet.log"]
+    assert {path.read_text() for path in kept} == {"boom\nno result\n"}
+
+
+def test_the_output_of_a_good_session_is_not_kept(start, tmp_path):
+    start("7")
+    assert list((tmp_path / "tree/.agent/sessions").iterdir()) == []
+
+
+def test_the_loop_goes_on_until_nothing_waits(start):
+    done, log, _ = start("--loop", ROUND_1="7@a@answer", ROUND_2="78@b@review 7@a@answer", ROUND_3="7@a@answer")
+    assert re.search(r"collect.py loop 20\d\d-", log) and log.count("collect.py loop") == 3
+    assert log.count("agent.sh triage") == 1 and "REVIEWED" in log and "Nothing more waits" in done.stdout and done.returncode == 0
+
+
+def test_the_loop_tries_a_new_state_again(start):
+    _, log, _ = start("--loop", "--old", ROUND_1="77@a@revise", ROUND_2="77@b@revise")
+    assert log.count("agent.sh revise") == 2 and re.search(r"collect.py loop$", log, re.MULTILINE)
+
+
+def test_the_loop_waits_for_ci_but_not_for_the_maintainer(start):
+    same = {f"ROUND_{n}": "79@a@merge" for n in (1, 2, 3)}
+    _, log, _ = start("--loop", MERGED="#79 waits for: CI result", **same)
+    assert log.count("MERGE\n") == 3
+    _, log, _ = start("--loop", MERGED="#79 is left for you", **same)
+    assert log.count("MERGE\n") == 1
+
+
+def test_the_loop_ends_at_the_limit_and_never_asks(start):
+    done, log, _ = start("--loop", ROUND_1="77@a@revise 78@a@review", ROUND_2="78@a@review", LIMIT_AT="77")
+    assert log.count("collect.py loop") == 1 and "Not done: 77 78" in done.stderr
+    done, log, _ = start("--loop", ASK="9", ROUND_1="9@a@answer", answers="p\n")
+    assert "SENT" not in log and "Left for you: 9" in done.stdout
+
+
+def test_threads_that_wait_for_ci_do_not_block_the_others(start):
+    ready = " ".join(f"{n}@a@merge" for n in (791, 792, 793, 794, 795))
+    _, log, _ = start("--loop", MERGED="#79 waits for: CI result", ROUND_1=f"{ready} 7@a@answer", ROUND_2=f"{ready} 7@a@answer")
+    assert log.count("MERGE\n") == 9 and log.count("agent.sh triage") == 1 and log.count("collect.py loop") == 3
+
+
+def test_the_loop_names_drafts_of_earlier_runs_once(start):
+    done, _, _ = start("--loop", ASK="9", ROUND_1="9@a@answer", PENDING="12 9")
+    assert "Left for you: 9 12. " in done.stdout
+    done, _, _ = start("--loop", PENDING="")
+    assert "Left for you" not in done.stdout
+
+
+def test_the_loop_takes_no_numbers(start):
+    done, log, _ = start("--loop", "7")
+    assert done.returncode != 0 and "collect.py" not in log
+
+
+def test_a_failed_change_waits_for_the_maintainer(case, tmp_path):
+    api = case(build(node(), node("Lewa-Reka", "/agent fix")))
+    publish.failed("7", "@mallory ``` <!-- x")
+    text = api.calls[0][1]["body"]
+    assert [name for name in api.names() if name != "label created"] == ["addComment", "addLabels", "addReaction"]
+    assert "@mallory" not in text and text.count("```") == 2 and text.count("<!--") == 1 and api.calls[-1][1]["id"] == "Lewa-Reka:/agent fix"
+
+
+def test_a_failure_is_written_once_and_without_secrets(case):
+    thread = build(node())
+    again = build(node(), node("lewa-reka-ai-agent", github.failed_mark(thread), kind="Bot"))
+    api = case(thread, now=again)
+    publish.failed("7", "x")
+    assert "addComment" not in api.names()
+
+
+def test_a_failure_is_not_reported_on_a_changed_thread(case):
+    api = case(build(node()), now=build(node(), node("Lewa-Reka", "/agent like this")))
+    publish.failed("7", "x")
+    assert api.names() == []
+
+
+def test_a_commit_with_an_older_date_is_a_new_state():
+    old, new = mine(remark(SOURCERY)), mine(remark(SOURCERY), head="NEW")
+    assert github.since(old) == github.since(new) and github.state(old) != github.state(new)
+
+
+def test_a_secret_in_the_reason_stays_local(case):
+    api = case(build(node()))
+    publish.failed("7", "sk-ant-abc")
+    assert "sk-ant" not in api.calls[0][1]["body"]
+
+
+@pytest.mark.parametrize("make", [mine, lambda *a, **k: theirs(*a, author="Lewa-Reka", **k)])
+def test_a_failed_correction_is_tried_again_only_after_something_new(make):
+    asked = node("Lewa-Reka", "/agent change it")
+    note = node("lewa-reka-ai-agent", github.failed_mark(make(comments=[asked])), kind="Bot")
+    more = {"labels": ["needs-maintainer"]}
+    assert github.next_step(make(comments=[asked], **more)) == "revise"
+    stuck = make(comments=[asked, note], **more)
+    assert github.next_step(stuck) is None and github.waits_for(stuck) == "maintainer"
+    assert github.next_step(make(comments=[asked, note, node("Lewa-Reka", "/agent like this")], **more)) == "revise"
+    assert github.next_step(make(comments=[asked, note], head="NEW", **more)) == "revise"
+
+
+def test_a_stranger_cannot_stop_the_agent():
+    asked = node("Lewa-Reka", "/agent change it")
+    fake = node("mallory", github.failed_mark(mine(comments=[asked])), reacted=True)
+    assert github.next_step(mine(comments=[asked, fake])) == "revise"
+
+
+def test_the_loop_sees_the_state_of_each_thread(monkeypatch, capsys):
+    threads = [build(node(at="2026-01-05")), mine() | {"number": 8}]
+    first, second = map(github.state, threads)
+    monkeypatch.setattr(collect, "app_token", lambda permissions: "token")
+    monkeypatch.setattr(collect, "open_threads", lambda token: threads)
+    monkeypatch.setattr(collect, "kept", lambda thread: False)
+    for args, expected in ((["loop"], f"7@{first}@answer 8@{second}@review"), (["loop", "2026-02-01"], f"8@{second}@review"), (["queue"], "7 8")):
+        monkeypatch.setattr(sys, "argv", ["collect.py", *args])
+        collect.main()
+        assert capsys.readouterr().out.strip() == expected
+
+
+def test_a_missing_declaration_has_its_own_code(judged):
+    with pytest.raises(publish.Stop) as stop:
+        judged(changed="esphome.on_boot")
+    assert stop.value.code == publish.UNDECLARED
+
+
+def test_the_error_of_a_session_is_logged(case, tmp_path, capsys):
+    case(build(node()))
+    (tmp_path / "job/answer.json").write_text(json.dumps({"is_error": True, "result": "Reached maximum number of turns"}))
+    with pytest.raises(publish.Stop):
+        publish.store("7", "answer", "sonnet")
+    assert json.loads(capsys.readouterr().out)["error"] == "Reached maximum number of turns"

@@ -30,6 +30,6 @@ A program then runs all tests on `main` and on your change, compares every entit
 - `tested_on`: only if a person in the thread tested this very change on an inverter: model and firmware. Otherwise empty.
 - `breaking`: what users will notice: renamed or removed entities, jumps in history, changed defaults. Otherwise empty.
 - `register_changes`: one line per register whose address, scale or bits changed.
-- `expected_entity_changes`: every entity that differs after the change, as `sensor: Total Energy Bought`, and other settings as `script.name` or `globals.id`.
+- `expected_entity_changes`: every entity that differs after the change, as `sensor: Total Energy Bought`, and other settings as `script.name`, `globals.id` or `esphome.on_boot`.
 - `evidence`: file and line, or the message, behind the change.
 - `doubt`: a concrete reason why the change may be wrong, or empty.

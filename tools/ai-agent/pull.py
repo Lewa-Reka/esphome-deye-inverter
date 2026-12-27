@@ -8,7 +8,7 @@ import github
 import patch
 from drafts import folder, load, save
 from github import NEEDS_MAINTAINER, OWNER, REPO, REVISION
-from publish import BLOCKED, CHANGED, FAILED, FOOTER, JOB, Stop, answer_remark, call_maintainer, label_ids, people, problems, unclear
+from publish import BLOCKED, CHANGED, FAILED, FOOTER, JOB, UNDECLARED, Stop, answer_remark, call_maintainer, label_ids, people, problems, unclear
 
 TITLE = re.compile(r"(fix|feat|docs)(\((1P|3P|3P LV|3P HV)\))?: [^\n]{5,80}")
 MARKS = {"fixed": "**Fixed.**", "declined": "**No change.**", "left": f"**Right, left for @{github.MAINTAINER}:** I may not change this file.", "ask": f"**Question for @{github.MAINTAINER}:**"}
@@ -88,7 +88,7 @@ def declared(number, runs):
         return entities["diff"]
     named = set(load(number, "implement")["expected_entity_changes"])
     if undeclared := sorted(changed_names(entities["diff"]) - named):
-        reject("These entities or settings changed, but `expected_entity_changes` does not name them. Undo the change or declare it:\n" + "\n".join(f"- {name}" for name in undeclared[:30]))
+        raise Stop(UNDECLARED, "These entities or settings changed, but `expected_entity_changes` does not name them. Undo the change or declare it:\n" + "\n".join(f"- {name}" for name in undeclared[:30]))
     return entities["diff"]
 
 
