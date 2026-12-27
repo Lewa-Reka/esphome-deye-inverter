@@ -206,6 +206,9 @@ def failed(number, reason):
     if now["closed"]:
         return
     last, mark = github.last_human(stored), github.failed_mark(stored)
+    if github.failed_mark(now) != mark:
+        print("changed: something new was written or pushed, so the failure is not reported")
+        return
     if not any(github.by_agent(m) and mark in m["body"] for m in now["messages"]):
         shown = "The reason looks like it contains a secret. It is only in the local log." if SECRET.search(reason) else reason.strip()[:1500]
         shown = shown.replace("@", "@\u200b").replace("```", "~~~").replace("<!--", "< !--")

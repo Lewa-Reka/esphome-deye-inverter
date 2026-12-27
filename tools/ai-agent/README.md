@@ -52,7 +52,7 @@ Only one agent runs at a time. What was handled is on GitHub. Unfinished drafts 
 
 One run does one step for a thread: it opens a pull request, or reviews it, or works in the remarks. `./ai-agent --loop` goes on with the next step, up to 5 threads in a round, with 10 minutes between rounds for CI and other reviewers (`AGENT_PAUSE` in seconds). It asks nothing. What it may publish and merge is the same as without `--loop`.
 
-It tries each state of a thread once; a new message or commit is a new state. Only a merge that waits for CI is tried again. It ends when nothing waits for it or the Claude limit is used up, and names what is left for you.
+It tries each state of a thread once; a new message or commit is a new state. Only a merge that waits for CI is tried again, after all other threads. It ends when nothing waits for it or the Claude limit is used up, and names what is left for you, also from earlier runs.
 
 ## Fixes
 

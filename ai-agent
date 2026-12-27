@@ -418,8 +418,8 @@ process() {
 }
 
 loop() {
-    local mode=auto since entry found entries numbers left=() review_plan=()
-    local -A tried=()
+    local mode=auto since entry found entries late numbers left=() review_plan=()
+    local -A tried=() waited=()
     [[ "$*" == "" || "$*" == --old ]] || { usage; exit 1; }
     begin
     since="$(<"$logs/auto-since")"
@@ -427,20 +427,28 @@ loop() {
     while true; do
         if found="$(waiting loop $since)"; then
             entries=()
-            for entry in $found; do [[ -n "${tried[$entry]:-}" ]] || entries+=("$entry"); done
+            late=()
+            for entry in $found; do
+                if [[ -n "${waited[$entry]:-}" ]]; then late+=("$entry"); elif [[ -z "${tried[$entry]:-}" ]]; then entries+=("$entry"); fi
+            done
+            entries+=("${late[@]}")
             [[ ${#entries[@]} -gt 0 ]] || { echo "Nothing more waits for the agent."; break; }
             entries=("${entries[@]:0:5}")
             numbers=("${entries[@]%%@*}")
             again=()
             process
             [[ "$exhausted" == no ]] || break
-            for entry in "${entries[@]}"; do [[ " ${again[*]} " == *" ${entry%%@*} "* ]] || tried[$entry]=1; done
+            for entry in "${entries[@]}"; do
+                if [[ " ${again[*]} " == *" ${entry%%@*} "* ]]; then waited[$entry]=1; else unset "waited[$entry]"; tried[$entry]=1; fi
+            done
         else
             echo "GitHub could not be read." >&2
         fi
         echo "Next round in $pause seconds."
         sleep "$pause" 9>&-
     done
+    found="$(waiting pending)" || echo "GitHub could not be read, so drafts of earlier runs may be missing here." >&2
+    left=($(printf '%s\n' "${left[@]}" $found | sort -nu))
     [[ ${#left[@]} -eq 0 ]] || echo "Left for you: ${left[*]}. See them with ./ai-agent review"
 }
 

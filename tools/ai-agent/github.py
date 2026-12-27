@@ -146,10 +146,14 @@ def remarks(found):
     return items + [{"type": "comment", "id": m["id"], "last": m["id"], "where": "conversation", "messages": [m]} for m in questions(found)]
 
 
-def failed_mark(found):
+def state(found):
     last = last_human(found)
-    state = sorted([found["pull"]["head"], *(item["last"] for item in remarks(found))]) if "pull" in found else [last["id"] if last else ""]
-    return f"<!-- lewa-reka-ai-agent:failed:{hashlib.sha256(' '.join(state).encode()).hexdigest()[:16]} -->"
+    parts = sorted([found["pull"]["head"], *(item["last"] for item in remarks(found))]) if "pull" in found else [last["id"] if last else ""]
+    return hashlib.sha256(" ".join(parts).encode()).hexdigest()[:16]
+
+
+def failed_mark(found):
+    return f"<!-- lewa-reka-ai-agent:failed:{state(found)} -->"
 
 
 def gave_up(found):

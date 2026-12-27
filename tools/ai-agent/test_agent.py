@@ -1274,7 +1274,7 @@ case "$*" in
     *" store "*" triage "*) echo '{"kind":"session"}'; [[ " ${LIMIT_AT:-} " == *" $(grep -oE 'store [0-9]+' <<<"$*" | cut -d' ' -f2) "* ]] && exit 75; echo "${TRIAGE:-reply standard}" ;;
     *" store "*) echo '{"kind":"session"}'; [[ -n "${CRASH:-}" && "$*" == *" $CRASH "* ]] && { echo "no result" >&2; exit 1; }; [[ " ${LIMIT_AT:-} " == *" $(grep -oE 'store [0-9]+' <<<"$*" | cut -d' ' -f2) "* ]] && exit 75; [[ "$*" == *sonnet* && -n "${SONNET_FAILS:-}" ]] && exit 1 ;;
     *"collect.py new"*) echo "${NEW-8 9}" ;;
-    *"collect.py pending"*) echo "9" ;;
+    *"collect.py pending"*) echo "${PENDING-9}" ;;
     *"publish.py decide"*)
         if [[ " ${ASK:-} " == *" ${*: -1} "* ]]; then printf 'ask\\ndoubt: x\\n'; elif [[ " ${FIX:-} " == *" ${*: -1} "* ]]; then printf 'fix\\n\\n'; else printf 'publish\\n\\n'; fi ;;
     *"publish.py proposed"*) [[ " ${FIX:-} " == *" ${*: -1} "* ]] && echo yes || echo no ;;
@@ -1557,6 +1557,19 @@ def test_the_loop_ends_at_the_limit_and_never_asks(start):
     assert "SENT" not in log and "Left for you: 9" in done.stdout
 
 
+def test_threads_that_wait_for_ci_do_not_block_the_others(start):
+    ready = " ".join(f"{n}@a@merge" for n in (791, 792, 793, 794, 795))
+    _, log, _ = start("--loop", MERGED="#79 waits for: CI result", ROUND_1=f"{ready} 7@a@answer", ROUND_2=f"{ready} 7@a@answer")
+    assert log.count("MERGE\n") == 9 and log.count("agent.sh triage") == 1 and log.count("collect.py loop") == 3
+
+
+def test_the_loop_names_drafts_of_earlier_runs_once(start):
+    done, _, _ = start("--loop", ASK="9", ROUND_1="9@a@answer", PENDING="12 9")
+    assert "Left for you: 9 12. " in done.stdout
+    done, _, _ = start("--loop", PENDING="")
+    assert "Left for you" not in done.stdout
+
+
 def test_the_loop_takes_no_numbers(start):
     done, log, _ = start("--loop", "7")
     assert done.returncode != 0 and "collect.py" not in log
@@ -1576,6 +1589,17 @@ def test_a_failure_is_written_once_and_without_secrets(case):
     api = case(thread, now=again)
     publish.failed("7", "x")
     assert "addComment" not in api.names()
+
+
+def test_a_failure_is_not_reported_on_a_changed_thread(case):
+    api = case(build(node()), now=build(node(), node("Lewa-Reka", "/agent like this")))
+    publish.failed("7", "x")
+    assert api.names() == []
+
+
+def test_a_commit_with_an_older_date_is_a_new_state():
+    old, new = mine(remark(SOURCERY)), mine(remark(SOURCERY), head="NEW")
+    assert github.since(old) == github.since(new) and github.state(old) != github.state(new)
 
 
 def test_a_secret_in_the_reason_stays_local(case):
@@ -1604,10 +1628,11 @@ def test_a_stranger_cannot_stop_the_agent():
 
 def test_the_loop_sees_the_state_of_each_thread(monkeypatch, capsys):
     threads = [build(node(at="2026-01-05")), mine() | {"number": 8}]
+    first, second = map(github.state, threads)
     monkeypatch.setattr(collect, "app_token", lambda permissions: "token")
     monkeypatch.setattr(collect, "open_threads", lambda token: threads)
     monkeypatch.setattr(collect, "kept", lambda thread: False)
-    for args, expected in ((["loop"], "7@2026-01-05@answer 8@2026-01-02@review"), (["loop", "2026-02-01"], "8@2026-01-02@review"), (["queue"], "7 8")):
+    for args, expected in ((["loop"], f"7@{first}@answer 8@{second}@review"), (["loop", "2026-02-01"], f"8@{second}@review"), (["queue"], "7 8")):
         monkeypatch.setattr(sys, "argv", ["collect.py", *args])
         collect.main()
         assert capsys.readouterr().out.strip() == expected

@@ -8,7 +8,7 @@ from pathlib import Path
 import attachments
 import drafts
 import patch
-from github import AGENT, BRANCH, MAINTAINER, OWNER, REPO, app_token, is_mine, is_ours, linked, next_step, open_threads, remarks, since, waits_for, wants_fix
+from github import AGENT, BRANCH, MAINTAINER, OWNER, REPO, app_token, is_mine, is_ours, linked, next_step, open_threads, remarks, since, state, waits_for, wants_fix
 
 CLONE, JOB = Path("/state/repo"), Path("/job")
 READ_ONLY = {"contents": "read", "issues": "read", "pull_requests": "read", "discussions": "read"}
@@ -162,8 +162,8 @@ def main():
         waiting = [thread for thread in found if waits_for(thread) == "agent" and kept(thread) == (sys.argv[1] == "pending")]
         if sys.argv[1] in ("new", "loop") and sys.argv[2:]:
             waiting = [thread for thread in waiting if is_ours(thread) or since(thread) >= sys.argv[2]]
-        state = lambda thread: f"@{since(thread)}@{next_step(thread) if 'pull' in thread else 'answer'}" if sys.argv[1] == "loop" else ""
-        print(" ".join(f"{thread['number']}{state(thread)}" for thread in sorted(waiting, key=since, reverse=True)))
+        token = lambda thread: f"@{state(thread)}@{next_step(thread) if 'pull' in thread else 'answer'}" if sys.argv[1] == "loop" else ""
+        print(" ".join(f"{thread['number']}{token(thread)}" for thread in sorted(waiting, key=since, reverse=True)))
     else:
         match = [thread for thread in found if thread["number"] == int(sys.argv[1])]
         if not match:
