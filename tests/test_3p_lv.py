@@ -56,6 +56,20 @@ def test_safe_mode_stays_off_when_home_assistant_returns(run):
     assert inverter.writes == []
 
 
+def test_zero_export_power_is_read_as_signed(run):
+    firmware, _ = run("3p_lv", {104: 65476})
+    firmware.wait_for("Zero Export Power", -60)
+
+
+@pytest.mark.parametrize(("value", "raw"), [(-500, 65036), (-60, 65476), (0, 0), (5, 5)])
+def test_zero_export_power_is_written(run, value, raw):
+    firmware, inverter = run("3p_lv", {104: 100})
+    firmware.wait_for("Zero Export Power", 100)
+    firmware.number("Zero Export Power", value)
+    firmware.wait_until(lambda: inverter.writes)
+    assert inverter.writes == [(104, raw)]
+
+
 def test_grid_peak_shaving_keeps_the_other_bits(run):
     firmware, inverter = run("3p_lv", {178: 0x2A08})
     firmware.wait_until(lambda: any(start <= 178 < start + count for start, count in inverter.reads))

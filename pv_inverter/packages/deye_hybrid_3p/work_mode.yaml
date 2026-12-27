@@ -112,8 +112,8 @@ number:
     address: 104
     unit_of_measurement: "W"
     device_class: power
-    value_type: U_WORD
-    min_value: 20
+    value_type: S_WORD
+    min_value: -500
     max_value: 500
     step: 1
     mode: box
