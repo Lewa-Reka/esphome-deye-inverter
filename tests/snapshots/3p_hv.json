@@ -122,7 +122,7 @@
  "Generator Operating Time": 12.1,
  "Generator Peak Shaving Enable": false,
  "Generator Peak Shaving Power": 1900.0,
- "Generator Port Use": null,
+ "Generator Port Use": "Generator Input",
  "Generator Power Total": 667.0,
  "Grid Frequency (select)": null,
  "Grid Frequency (sensor)": 6.09,

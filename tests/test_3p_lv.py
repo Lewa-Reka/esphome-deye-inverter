@@ -66,6 +66,13 @@ def test_power_losses_follow_the_generator_port_use(run, gen_port_use, pv, gener
     firmware.wait_for("Power Losses", losses)
 
 
+def test_power_losses_are_unknown_without_a_generator_port_use(run):
+    firmware, _ = run("3p_lv", {133: 3})
+    firmware.wait_for("Generator Power Total", 0)
+    firmware.settle()
+    assert "Power Losses" not in firmware.states
+
+
 def test_zero_export_power_is_read_as_signed(run):
     firmware, _ = run("3p_lv", {104: 65476})
     firmware.wait_for("Zero Export Power", -60)
