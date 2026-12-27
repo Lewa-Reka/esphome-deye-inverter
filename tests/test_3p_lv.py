@@ -93,6 +93,15 @@ def test_values_return_after_communication_was_lost(run):
     firmware.wait_for("Battery", 60)
 
 
+def test_zero_export_power_can_be_negative(run):
+    firmware, inverter = run("3p_lv", {104: 65476})
+    firmware.wait_for("Zero Export Power", -60)
+    for count, value in enumerate((-500, 0, 10), 1):
+        firmware.number("Zero Export Power", value)
+        firmware.wait_until(lambda: len(inverter.writes) == count)
+    assert inverter.writes == [(104, 65036), (104, 0), (104, 10)]
+
+
 def test_grid_settings_are_not_written_while_locked(run):
     firmware, inverter = run("3p_lv", {185: 2530, 365: 0})
     firmware.wait_for("Grid Voltage High", 253)

@@ -13,6 +13,10 @@ Where the "Package" column says a scale is chosen, it happens automatically and 
 - **3P:** the `Device MAIN Firmware Version` entity, for example `3002-1134-1E10`. The files here use the middle part: MAIN `1134`.
 - **1P:** the `Device Control Board Firmware Version` and `Device Protocol Version` entities, or the inverter's display menu.
 
+## Changes between firmware versions
+
+[Mights001/DeyeFirmware](https://github.com/Mights001/DeyeFirmware) collects Deye firmware files. Its wiki, issues and discussions hint at what changed between versions. It is not a full change log, so confirm a difference on an inverter before relying on it.
+
 ## Status
 
 | Status | Meaning |

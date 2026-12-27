@@ -109,6 +109,8 @@ number:
     multiply: 0.1
     step: 10
   - id: !extend zero_export_power
+    value_type: U_WORD
+    min_value: 20
     multiply: 0.1
     step: 10
   - id: !extend time_of_use_1_out_power
