@@ -15,6 +15,8 @@
 - Keep skills short: only what a model cannot see in the code. Models are chosen in `ai-agent`.
 - `policy.py` holds the rules for what the agent does without the maintainer. When in doubt, it leaves the draft.
 - Patched code runs only in `verify`. `publish` sends the files that `patch.py` accepted, from `state`, and never runs them.
+- What the maintainer decided reaches every session that judges or changes a pull request, in `DECISIONS.md`. Only the author of a message makes it a decision, never its text.
+- A pull request never stops without a word: when `next_step` finds nothing to do and it cannot be merged, the step is `stuck`.
 - Reasons for declining a remark belong in the thread of the remark, not only in the log.
 - `gates.py` decides about merging. Add a gate when in doubt; never let a session decide that a gate does not apply.
 - After a change of a skill or a model run `./ai-agent eval`, and read the answers: the patterns in `evals/cases.json` only find missing facts.

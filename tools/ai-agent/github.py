@@ -23,7 +23,7 @@ API = "https://api.github.com"
 FIELDS = "id number title body url closed updatedAt createdAt author{login __typename} labels(first:20){nodes{name}} reactionGroups{content viewerHasReacted}"
 COMMENT = "id body createdAt author{login __typename} reactionGroups{content viewerHasReacted}"
 PULL = ("headRefName headRefOid isDraft isCrossRepository commits(last:50){nodes{commit{committedDate messageHeadline}}} closingIssuesReferences(first:1){nodes{number}} "
-        "reviews(last:40){nodes{body author{login __typename}}} reviewThreads(first:50){pageInfo{hasNextPage} nodes{id isResolved path line "
+        "reviews(last:40){nodes{id body createdAt author{login __typename} reactionGroups{content viewerHasReacted}}} reviewThreads(first:50){pageInfo{hasNextPage} nodes{id isResolved path line "
         "comments(last:20){nodes{id body createdAt author{login __typename}}}}}")
 KINDS = {
     "issue": f"{FIELDS} comments(last:50){{nodes{{{COMMENT}}}}}",
@@ -79,18 +79,30 @@ def thread(kind, node):
     messages = []
     for comment in node["comments"]["nodes"]:
         messages += [message(m, comment["id"]) for m in (comment, *comment.get("replies", {}).get("nodes", []))]
+    if kind == "pull_request":
+        messages += [message(r, None) for r in node["reviews"]["nodes"] if (r["body"] or "").strip() and (r["author"] or {}).get("__typename") != "Bot"]
     messages.sort(key=lambda m: m["created"])
     found = {"kind": kind, "id": node["id"], "number": node["number"], "title": node["title"], "url": node["url"], "closed": node["closed"],
             "updated": node["updatedAt"], "labels": [label["name"] for label in node["labels"]["nodes"]], "messages": [message(node, None), *messages]}
     if kind == "pull_request":
-        found["pull"] = {"branch": node["headRefName"], "head": node["headRefOid"], "rounds": sum(c["commit"]["messageHeadline"] == REVISION for c in node["commits"]["nodes"]), "fork": node["isCrossRepository"],
+        found["pull"] = {"branch": node["headRefName"], "head": node["headRefOid"], "fork": node["isCrossRepository"],
                          "draft": node["isDraft"], "pushed": node["commits"]["nodes"][-1]["commit"]["committedDate"], "author": (node["author"] or {"login": "ghost"})["login"],
                          "issue": next((i["number"] for i in node["closingIssuesReferences"]["nodes"]), None),
                          "verdicts": dict(m for r in node["reviews"]["nodes"] if is_agent(r["author"]) for m in REVIEWED.findall(r["body"] or "")),
                          "more_reviews": node["reviewThreads"]["pageInfo"]["hasNextPage"],
-                         "reviews": [{"id": t["id"], "path": t["path"], "line": t["line"], "messages": [message(m, None) for m in t["comments"]["nodes"]]}
-                                     for t in node["reviewThreads"]["nodes"] if not t["isResolved"]]}
+                         "reviews": review_threads(node, False), "settled": review_threads(node, True)}
+        found["pull"]["rounds"] = sum(c["commit"]["messageHeadline"] == REVISION and c["commit"]["committedDate"] > maintainer_wrote(found) for c in node["commits"]["nodes"])
     return found
+
+
+def review_threads(node, resolved):
+    return [{"id": t["id"], "path": t["path"], "line": t["line"], "messages": [message(m, None) for m in t["comments"]["nodes"]]}
+            for t in node["reviewThreads"]["nodes"] if t["isResolved"] == resolved]
+
+
+def maintainer_wrote(found):
+    threads = [*found["pull"]["reviews"], *found["pull"]["settled"]]
+    return max((m["created"] for m in [*found["messages"], *(m for t in threads for m in t["messages"])] if m["author"] == MAINTAINER), default="")
 
 
 def is_agent(author):
@@ -161,6 +173,16 @@ def gave_up(found):
     return any(by_agent(m) and mark in m["body"] for m in found["messages"])
 
 
+def stuck_mark(found):
+    return f"<!-- lewa-reka-ai-agent:stuck:{state(found)} -->"
+
+
+def stuck(found):
+    mark, since_then = stuck_mark(found), maintainer_wrote(found)
+    told = any(by_agent(m) and mark in m["body"] and m["created"] >= since_then for m in found["messages"])
+    return None if told else "stuck"
+
+
 def next_step(found):
     pull, waiting = found["pull"], NEEDS_MAINTAINER in found["labels"]
     if pull["draft"] or gave_up(found):
@@ -170,10 +192,10 @@ def next_step(found):
         if waiting and not any(m["author"] == MAINTAINER for item in remarks(found) for m in item["messages"][-1:]):
             return None
         if remarks(found):
-            return "revise" if pull["rounds"] < ROUNDS else None
+            return "revise" if pull["rounds"] < ROUNDS else stuck(found)
         if pull["head"] not in pull["verdicts"]:
             return "review"
-        return "merge" if pull["verdicts"][pull["head"]] == "pass" else None
+        return "merge" if pull["verdicts"][pull["head"]] == "pass" else stuck(found)
     return "review" if remarks(found) or pull["head"] not in pull["verdicts"] else None
 
 

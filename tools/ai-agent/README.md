@@ -74,7 +74,11 @@ Every answer begins with what it is: **Fixed**, **No change**, **Right, left for
 
 In your pull requests the agent pushes to your branch, so pull before you go on. It leaves your title and text alone. A thread that you answered yourself is settled, unless you answered the agent or start with `/agent`. Keep a pull request as a draft while you work on it: drafts are not touched.
 
-After three rounds on one pull request the agent stops and leaves the rest to you.
+The session also gets `DECISIONS.md`: everything you wrote in the issue, the pull request and its review threads, also closed ones. The text you enter when you submit a review counts like a comment.
+
+After three rounds without a message from you the agent stops. Each message from you starts three new rounds.
+
+When remarks are left after the third round, or a review did not end with `pass` and no remark is open, the agent says so in one comment that mentions you and adds `needs-maintainer`.
 
 ## Reviews
 

@@ -35,7 +35,7 @@ class Stop(Exception):
 
 def people(thread):
     pull = thread.get("pull") or {"reviews": []}
-    messages = [*thread["messages"], *(m for review in pull["reviews"] for m in review["messages"])]
+    messages = [*thread["messages"], *(m for review in [*pull["reviews"], *pull.get("settled", [])] for m in review["messages"])]
     trusted = [m["body"] for m in messages if github.by_agent(m) or m["author"] == MAINTAINER]
     return {m["author"] for m in messages} | {name for text in trusted for name in MENTION.findall(text)} | ({pull["author"]} if "author" in pull else set())
 
@@ -241,11 +241,11 @@ def main():
             import pull
 
             {"check": pull.check, "entities": lambda n: pull.declared(n, pull.results_in(sys.stdin)), "judge": lambda n: pull.judge(n, sys.stdin), "preview": pull.preview, "pull": pull.open_pull, "update": pull.update_pull}[command](number)
-        elif command in ("evidence", "check-review", "preview-review", "review", "merge", "take-over"):
+        elif command in ("evidence", "check-review", "preview-review", "review", "merge", "take-over", "stuck"):
             import reviewing
 
             {"evidence": lambda n: reviewing.evidence(n, sys.stdin), "check-review": reviewing.check, "preview-review": reviewing.preview,
-             "review": reviewing.publish_review, "merge": reviewing.merge, "take-over": reviewing.take_over}[command](number)
+             "review": reviewing.publish_review, "merge": reviewing.merge, "take-over": reviewing.take_over, "stuck": reviewing.call_when_stuck}[command](number)
         elif command == "failed":
             failed(number, sys.stdin.read())
         elif command == "publish":

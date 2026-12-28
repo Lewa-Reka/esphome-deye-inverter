@@ -117,6 +117,25 @@ def publish_review(number):
         label(token, now, True)
 
 
+def call_when_stuck(number):
+    token = github.app_token({"pull_requests": "write", "issues": "write"})
+    now = github.one_thread(token, "pull_request", number)
+    if now["closed"] or github.next_step(now) != "stuck":
+        print("changed: the pull request is not stuck any more")
+        return
+    head = now["pull"]["head"]
+    if waiting := github.remarks(now):
+        places = "\n".join(f"- `{item['where']}`" for item in waiting)
+        reason = f"I worked in remarks {github.ROUNDS} times since your last message, and these are still open:\n\n{places}"
+    else:
+        reason = f"My review of {head[:7]} ended with `{now['pull']['verdicts'][head]}`, but no remark is open that I could work in."
+    text = (f"@{MAINTAINER}, I do not go on with this pull request by myself. {reason}\n\n"
+            f"Please decide: merge it, close it, or say what to change. After a message from you I work in remarks again.{FOOTER}\n{github.stuck_mark(now)}")
+    github.graphql(token, "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}", id=now["id"], body=text)
+    label(token, now, True)
+    print(f"#{int(number)} is left for you: {reason}")
+
+
 def merge(number):
     token = github.app_token({"contents": "write", "pull_requests": "write", "issues": "write", "checks": "read", "statuses": "read", "discussions": "read"})
     now = github.one_thread(token, "pull_request", number)

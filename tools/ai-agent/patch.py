@@ -34,7 +34,7 @@ def before(commit, path):
 
 
 def ours(path, base):
-    return path in ("THREAD.md", "NOTE.md", "REVIEW.md", "CHANGE.diff", "PULL.md", "EVIDENCE.md") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
+    return path in ("THREAD.md", "NOTE.md", "REVIEW.md", "CHANGE.diff", "PULL.md", "EVIDENCE.md", "DECISIONS.md") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
 
 
 def keep_line_endings(old, new):

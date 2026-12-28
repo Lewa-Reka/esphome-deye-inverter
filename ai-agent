@@ -29,6 +29,7 @@ wants_revision=78
 wants_review=79
 wants_merge=80
 nothing=81
+is_stuck=82
 undeclared=6
 blocked=4
 exhausted=no
@@ -85,6 +86,7 @@ draft() {
     [[ "$found" == revise ]] && return "$wants_revision"
     [[ "$found" == merge ]] && return "$wants_merge"
     [[ "$found" == nothing ]] && return "$nothing"
+    [[ "$found" == stuck ]] && return "$is_stuck"
     [[ "$found" == review* ]] && { read -ra review_plan <<<"$found"; return "$wants_review"; }
     found="$(session "$number" triage haiku 6)" || return $?
     read -r verdict _ <<<"$found"
@@ -198,6 +200,15 @@ merge() {
     return "$code"
 }
 
+call_maintainer() {
+    local number="$1" ask="$2" choice
+    if [[ "$ask" == yes ]]; then
+        read -r -p "#$number is stuck. Write that into the pull request?  [p]ublish  [s]kip: " choice || choice=s
+        [[ "$choice" == p ]] || return 0
+    fi
+    run publish python /opt/ai-agent/publish.py stuck "$number"
+}
+
 inspect() {
     local number="$1" ask="$2" model="$3" results="$logs/results.txt" family code=0
     shift 3
@@ -265,7 +276,9 @@ revise() {
 }
 
 decided() {
-    printf '{"time":"%s","kind":"%s","number":%s,"outcome":"%s","edited":%s,"auto":%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${5:-decision}" "$1" "$2" "$3" "${4:-false}" >>"$logs/runs.jsonl"
+    local reason
+    reason="$(tr '\n\t"\\' "  '/" <<<"${6:-}" | tr -d '\000-\037\177')"
+    printf '{"time":"%s","kind":"%s","number":%s,"outcome":"%s","edited":%s,"auto":%s,"reason":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${5:-decision}" "$1" "$2" "$3" "${4:-false}" "${reason%"${reason##*[! ]}"}" >>"$logs/runs.jsonl"
 }
 
 review() {
@@ -344,8 +357,9 @@ handle() {
         decided "$number" published false true
         return
     fi
-    decided "$number" left false true
-    echo "#$number is left for you: ${reasons:-it could not be published}"
+    reasons="${reasons:-it could not be published}"
+    decided "$number" left false true decision "$reasons"
+    echo "#$number is left for you: $reasons"
     left+=("$number")
 }
 
@@ -403,6 +417,8 @@ process() {
                 ;;
             "$wants_merge:show") echo "#$number: ready for the last checks before the merge" ;;
             "$wants_merge:"*) merge "$number" || echo "#$number was not merged" >&2 ;;
+            "$is_stuck:show") echo "#$number: stuck, it needs you" ;;
+            "$is_stuck:"*) call_maintainer "$number" "$([[ "$mode" == ask ]] && echo yes || echo no)" || echo "#$number was not finished" >&2 ;;
             "$wants_revision:show") echo "#$number: remarks wait there" ;;
             "$wants_revision:"*) revise "$number" "$([[ "$mode" == ask ]] && echo yes || echo no)" || echo "#$number was not finished" >&2 ;;
             "$wants_fix:show") echo "#$number: you asked for a fix there" ;;
