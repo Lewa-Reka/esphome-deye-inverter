@@ -149,6 +149,7 @@ select:
     use_write_multiple: true
     modbus_controller_id: ${modbus_controller_id}
     name: "Generator Port Use"
+    id: generator_port_use
     address: 133
     value_type: U_WORD
     entity_category: config

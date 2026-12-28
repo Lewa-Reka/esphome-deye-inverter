@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 SNAPSHOTS = Path(__file__).parent / "snapshots"
-FIRMWARE = {"1p_lv": {54: 0}, "3p_lv": {15: 0x1184}, "3p_hv": {15: 0x1134}}
+FIRMWARE = {"1p_lv": {54: 0}, "3p_lv": {15: 0x1184, 133: 0}, "3p_hv": {15: 0x1134, 133: 0}}
 
 
 def readable(value):
