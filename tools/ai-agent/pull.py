@@ -46,7 +46,7 @@ def check(number):
     review = revision(number)
     try:
         if review:
-            changes = patch.between(commit, review["head"]) | patch.collect(JOB / "repo", review["head"], may_be_empty=True)
+            changes = patch.between(commit, review["head"]) | patch.collect(JOB / "repo", review["head"], may_be_empty=True, tests_of=commit if review["mine"] else None)
         elif adopted := adoption(number):
             changes = patch.between(commit, adopted["tree"]) | patch.collect(JOB / "repo", adopted["tree"])
         else:

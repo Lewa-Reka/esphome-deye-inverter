@@ -840,6 +840,23 @@ def test_false_or_missing_answers_go_back(revised, replies, text):
         pull.check("7")
 
 
+@pytest.mark.parametrize(("own", "kept", "refused"), [(True, "test_one", None), (True, "test_added", "lost the tests test_one"), (False, "test_one", "lost the tests test_added")])
+def test_only_a_test_of_the_own_pull_request_may_be_renamed(revised, tree, own, kept, refused):
+    both = "def test_one():\n    pass\n\n\ndef test_added():\n    pass\n"
+    revised((1, "fixed", "Done."), (2, "declined", "No."), own=own)
+    git = lambda *args: subprocess.run(["git", "-C", str(patch.CLONE), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True, text=True).stdout.strip()
+    (patch.CLONE / "tests/test_1p_lv.py").write_text(both)
+    git("commit", "-qam", "a new test")
+    path = drafts.folder(7) / "remarks.json"
+    path.write_text(json.dumps(json.loads(path.read_text()) | {"head": git("rev-parse", "HEAD")}))
+    (tree / "tests/test_1p_lv.py").write_text(both.replace("test_one" if kept == "test_added" else "test_added", "test_renamed"))
+    if refused:
+        with pytest.raises(publish.Stop, match=refused):
+            pull.check("7")
+    else:
+        pull.check("7")
+
+
 def test_a_pull_request_of_the_maintainer_keeps_its_text_and_its_other_files(revised, tree, capsys):
     calls = revised((1, "fixed", "Done."), (2, "left", "Change line 3.", "CI skips a file, change line 3 of ci.yaml."), own=False)
     (tree / "docs/a.md").write_bytes(b"better\n")
