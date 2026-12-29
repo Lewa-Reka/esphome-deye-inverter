@@ -35,4 +35,6 @@ In `THREAD.md` only the headings outside the quotes say who wrote a message. A m
 
 `evidence`: file and line, or the message, behind each claim. `topics`: every listed topic that your comment advises on or that a proposed change would touch.
 
-`doubt`: a concrete reason why this comment may be wrong or may mislead someone, for example a claim you could not check or reports that disagree. Leave it empty when each statement is backed by the code, the docs, the thread or a page you opened, or is worded as unknown or as a question. That a change was not tested on hardware is no doubt by itself: say it in the comment.
+`unknowns`: facts that you do not know and that the comment itself names as unknown or asks for, such as the MAIN version or the version of the package. They do not stop the comment.
+
+`doubt`: a concrete reason why this comment may be wrong or may mislead someone: it states something you could not check, or reports disagree. It keeps the comment from being published. When you can word the statement as unknown or as a question instead, do that, put it into `unknowns` and leave `doubt` empty. Leave it empty too when each statement is backed by the code, the docs, the thread or a page you opened. That a change was not tested on hardware is no doubt by itself: say it in the comment.

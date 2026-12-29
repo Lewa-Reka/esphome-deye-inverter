@@ -39,7 +39,7 @@
   "answer": {
     "type": "object",
     "additionalProperties": false,
-    "required": ["action", "comment", "labels", "evidence", "topics", "doubt"],
+    "required": ["action", "comment", "labels", "evidence", "topics", "unknowns", "doubt"],
     "properties": {
       "action": {
         "enum": ["reply", "ask_reporter", "ask_maintainer", "propose_fix", "nothing"]
@@ -68,6 +68,14 @@
           "enum": ["safe_mode", "grid_settings", "register_write", "renamed_or_removed_entity", "history_jump", "esphome_version", "closing_a_thread", "release", "conflicting_evidence"]
         },
         "maxItems": 9
+      },
+      "unknowns": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "maxItems": 5
       },
       "doubt": {
         "type": "string",

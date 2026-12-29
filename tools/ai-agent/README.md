@@ -40,7 +40,11 @@ Handles open issues, pull requests and discussions with Claude Code: it answers,
 | answer, or question to a reporter | published |
 | question to the maintainer | published with the label `needs-maintainer` |
 | fix with a proven cause | written, tested, opened as a pull request, and the reporter gets the link |
-| doubt, safe mode, grid settings, register writes, renamed entities, jumps in history, releases, conflicting evidence | left for you |
+| answer or question with a doubt | left for you |
+| anything about safe mode, grid settings, register writes, renamed entities, jumps in history, closing a thread, releases, conflicting evidence | left for you; a fix may touch register writes and jumps in history, because it becomes a pull request |
+| fix that needs a new minimum ESPHome version | left for you |
+
+What the comment itself names as unknown, such as a missing firmware version, is shown with the draft and does not stop it. `report` lists the threads where that happened, so you can check them.
 
 At the end it asks about everything that was left: `p` publishes, `e` opens the text in `$EDITOR`, `r` sends it back with a note, `f` turns it into a change of the code, `s` skips it.
 

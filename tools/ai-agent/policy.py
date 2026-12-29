@@ -10,10 +10,11 @@ PATTERNS = SUBJECTS | {
     "renamed_or_removed_entity": re.compile(r"(renam|remov)\w+ (the |this |an? )?(entity|sensor|switch|select|number)|(zmian\w+ nazwy|usuni\w+) (encji|sensora)", re.IGNORECASE),
 }
 NOT_BY_ITSELF = {"safe_mode", "grid_settings", "renamed_or_removed_entity", "esphome_version", "closing_a_thread", "release", "conflicting_evidence"}
+ONLY_FOR_CHANGES = {"esphome_version"}
 
 
 def topics(answer, thread):
-    text = "\n".join([answer["comment"], *answer["evidence"]])
+    text = "\n".join([answer["comment"], *answer["evidence"], *answer.get("unknowns", [])])
     asked = "\n".join([thread["title"], *[m["body"] for m in thread["messages"] if not m["bot"]][-1:]])
     found = {name for name, pattern in PATTERNS.items() if pattern.search(text)}
     return {*answer["topics"], *found, *(name for name, pattern in SUBJECTS.items() if pattern.search(asked))}
@@ -29,5 +30,5 @@ def decide(answer, thread, problems):
         return ("ask" if reasons else "fix"), reasons
     if answer["doubt"].strip():
         reasons.append(f"doubt: {answer['doubt'].strip()}")
-    reasons += [f"protected topic: {name}" for name in sorted(topics(answer, thread))]
-    return ("ask" if reasons else "publish"), reasons
+    reasons += [f"protected topic: {name}" for name in sorted(topics(answer, thread) - ONLY_FOR_CHANGES)]
+    return ("ask", reasons) if reasons else ("publish", [f"unknown: {fact}" for fact in answer.get("unknowns", [])])

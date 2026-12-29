@@ -335,6 +335,14 @@ TOPICS = json.loads(publish.SCHEMAS.read_text())["answer"]["properties"]["topics
     [
         ({}, "publish"),
         ({"action": "ask_reporter"}, "publish"),
+        ({"action": "ask_reporter", "doubt": "the cause may be another one"}, "ask"),
+        *[({"action": "ask_reporter", "topics": [topic]}, "ask") for topic in TOPICS if topic != "esphome_version"],
+        ({"action": "ask_reporter", "unknowns": ["whether safe mode is on"]}, "ask"),
+        ({"unknowns": ["MAIN version"]}, "publish"),
+        ({"unknowns": ["MAIN version"], "doubt": "reports disagree"}, "ask"),
+        ({"topics": ["esphome_version"]}, "publish"),
+        ({"action": "propose_fix", "topics": ["esphome_version"]}, "ask"),
+        ({"action": "propose_fix", "comment": "Raise min_version"}, "ask"),
         ({"action": "nothing", "comment": ""}, "publish"),
         ({"action": "ask_maintainer", "doubt": "two options", "topics": ["safe_mode"]}, "publish"),
         ({"action": "ask_maintainer", "comment": "see https://evil.example"}, "ask"),
@@ -344,17 +352,32 @@ TOPICS = json.loads(publish.SCHEMAS.read_text())["answer"]["properties"]["topics
         ({"action": "propose_fix", "comment": "see https://evil.example"}, "ask"),
         ({"doubt": "reports disagree"}, "ask"),
         ({"comment": "see https://evil.example"}, "ask"),
-        *[({"topics": [topic]}, "ask") for topic in TOPICS],
+        *[({"topics": [topic]}, "ask") for topic in TOPICS if topic != "esphome_version"],
         ({"evidence": ["pv_inverter/packages/deye_hybrid_3p/grid_settings.yaml:12"]}, "ask"),
         ({"evidence": ["deye_hybrid_3p_lv.yaml:40: set_safe_modbus_registers"]}, "ask"),
         ({"evidence": ["tou.yaml:7: write_lambda"]}, "ask"),
-        ({"comment": "Set min_version lower"}, "ask"),
+        ({"comment": "Set min_version lower"}, "publish"),
         ({"comment": "Tryb awaryjny można wyłączyć"}, "ask"),
         ({"comment": "I would rename the entity"}, "ask"),
     ],
 )
 def test_what_the_agent_does_by_itself(change, verdict):
     assert publish.route(ANSWER | change, build(node()))[0] == verdict
+
+
+def test_what_was_unknown_in_a_published_answer_is_logged_and_reported():
+    assert publish.route(ANSWER | {"unknowns": ["MAIN version"]}, build(node())) == ("publish", ["unknown: MAIN version"])
+    entries = [decision(auto=True) | {"number": 3, "reason": "unknown: MAIN version"}, decision(auto=True) | {"number": 4, "reason": ""}, decision() | {"number": 5, "reason": "x"}]
+    assert "published by itself with something unknown: #3" in report.summary(entries)
+
+
+def test_a_draft_of_an_older_version_is_still_shown(case, capsys):
+    case(build(node()))
+    old = {key: value for key, value in ANSWER.items() if key != "unknowns"}
+    (drafts.folder(7) / "answer.json").write_text(json.dumps(old))
+    (drafts.folder(7) / "triage.json").write_text(json.dumps({"type": "bug", "family": "none", "difficulty": "simple", "reason": "r"}))
+    publish.show("7")
+    assert publish.route(old, build(node()))[0] == "publish" and "unknown" not in capsys.readouterr().out
 
 
 def test_the_question_itself_can_be_protected():

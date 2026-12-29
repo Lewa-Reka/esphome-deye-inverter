@@ -23,7 +23,7 @@ PERMISSIONS = {
     "pull_request": {"issues": "write", "pull_requests": "write"},
     "discussion": {"issues": "write", "discussions": "write"},
 }
-NOTHING = {"action": "nothing", "comment": "", "labels": [], "evidence": [], "topics": [], "doubt": ""}
+NOTHING = {"action": "nothing", "comment": "", "labels": [], "evidence": [], "topics": [], "unknowns": [], "doubt": ""}
 FAILED, CHANGED, BLOCKED, UNDECLARED, USED_UP = 1, 3, 4, 6, 75
 
 
@@ -99,6 +99,8 @@ def show(number):
             print(f"BLOCKED: the comment {problem}")
     if answer["evidence"]:
         print("evidence:", *answer["evidence"], sep="\n  - ")
+    if answer.get("unknowns"):
+        print("unknown, and the comment says so:", *answer["unknowns"], sep="\n  - ")
     if answer["doubt"]:
         print(f"doubt: {answer['doubt']}")
 

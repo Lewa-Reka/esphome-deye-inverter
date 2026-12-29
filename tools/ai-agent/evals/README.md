@@ -26,3 +26,14 @@ Sonnet again on #5, #42, #113, #127 and #154: all facts found, 0.09 to 0.31 USD 
 - #154: confirms the bits of register 326 in V119, and that V119 does not describe register 242.
 
 Sessions of `eval` have no web access, because the solutions of closed cases are online.
+
+## 2026-12-29, `unknowns` split from `doubt`
+
+Until now `doubt` also named facts that the comment itself called unknown. 13 of 19 drafts that were left for the maintainer had a doubt, and 14 of the 19 were then published without an edit.
+
+Sonnet on all 12 cases: 33 of 33 facts, 1.67 USD. One run on five discussions whose answers were held back before (#109, #135, #147, #151, #160): 0.89 USD. All 17 answers were read. Each unknown is worded as unknown or as a question in the comment.
+
+- Three of the five would now be published. #151 (safe mode) and #160 (jump in history) stay with the maintainer because of their topic.
+- `ask_reporter` often carries advice next to the question (#109, #160), so a doubt keeps stopping it.
+
+Limits: `doubt` was empty in all 17 answers, so this does not show that the model still reports a real one. After about 20 more published answers, check the threads that `./ai-agent report` lists as published with something unknown.
