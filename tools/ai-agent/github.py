@@ -17,6 +17,7 @@ ROUNDS = 3
 REVIEWED = re.compile(r"<!-- lewa-reka-ai-agent:review:([0-9a-f]{7,40}):(pass|changes|ask) -->")
 REVISION = "Address review remarks"
 FINDING = "<!-- lewa-reka-ai-agent:finding -->"
+MINOR = "**minor**"
 BRANCH = re.compile(r"agent/(\d+)-[a-z0-9-]+")
 API = "https://api.github.com"
 
@@ -158,6 +159,12 @@ def remarks(found):
     return items + [{"type": "comment", "id": m["id"], "last": m["id"], "where": "conversation", "messages": [m]} for m in questions(found)]
 
 
+def only_minor(found):
+    pull = found["pull"]
+    lasts = [item["messages"][-1] for item in remarks(found)]
+    return pull["verdicts"].get(pull["head"]) == "pass" and all(by_agent(m) and FINDING in m["body"] and m["body"].startswith(MINOR) for m in lasts)
+
+
 def state(found):
     last = last_human(found)
     parts = sorted([found["pull"]["head"], *(item["last"] for item in remarks(found))]) if "pull" in found else [last["id"] if last else ""]
@@ -191,7 +198,7 @@ def next_step(found):
         waiting = waiting and (is_mine(found) or pull["head"] in pull["verdicts"])
         if waiting and not any(m["author"] == MAINTAINER for item in remarks(found) for m in item["messages"][-1:]):
             return None
-        if remarks(found):
+        if remarks(found) and not only_minor(found):
             return "revise" if pull["rounds"] < ROUNDS else stuck(found)
         if pull["head"] not in pull["verdicts"]:
             return "review"
