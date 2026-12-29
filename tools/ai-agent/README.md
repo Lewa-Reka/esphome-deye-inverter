@@ -76,6 +76,8 @@ In your pull requests the agent pushes to your branch, so pull before you go on.
 
 The session also gets `DECISIONS.md`: everything you wrote in the issue, the pull request and its review threads, also closed ones. The text you enter when you submit a review counts like a comment.
 
+A review that ends with `pass` starts no new round for its own minor findings. They stay open in the pull request, also after a merge. Answer in the thread of one, and the agent corrects it. When other remarks are open, it works in the minor findings together with them.
+
 After three rounds without a message from you the agent stops. Each message from you starts three new rounds.
 
 When remarks are left after the third round, or a review did not end with `pass` and no remark is open, the agent says so in one comment that mentions you and adds `needs-maintainer`.
@@ -98,7 +100,7 @@ The agent merges only its own pull requests and those of the maintainer, only th
 
 - `CI result`, all other checks and commit statuses are green, and there is no conflict;
 - packages and tests on `main` did not change since the branch was last updated;
-- the review ended with `pass`, without a doubt and without open remarks;
+- the review ended with `pass`, without a doubt, and no remark is open except minor findings of that review;
 - only packages, docs and tests change, at most 150 lines without tests;
 - a change in a package has a test that fails on `main`;
 - no write, register, scale, unit, name of an entity or setting changes, no new register is read, and users notice nothing;

@@ -637,6 +637,10 @@ def mine(*reviews, comments=(), **more):
     return build(node("lewa-reka-ai-agent", "Text\n\nRefs #169\n\nMore", kind="Bot"), *comments, kind="pull_request", branch="agent/169-x", reviews=reviews, **more)
 
 
+def finding(severity, *answers):
+    return remark(node("lewa-reka-ai-agent", f"**{severity}**: wrong\n{github.FINDING}", kind="Bot"), *answers)
+
+
 def theirs(*reviews, comments=(), author="mallory", **more):
     return build(node(author), *comments, kind="pull_request", branch="agent/169-x", reviews=reviews, **more)
 
@@ -660,6 +664,16 @@ SHA = "abcdef1"
         (mine(verdict="pass", head=SHA, bodies=[node("Lewa-Reka", "rename it", reacted=True)]), "merge"),
         (mine(verdict="pass", head=SHA, bodies=[node("Lewa-Reka", ""), node("sourcery-ai", "text", kind="Bot")]), "merge"),
         (mine(verdict="pass", head=SHA), "merge"),
+        (mine(finding("minor"), verdict="pass", head=SHA), "merge"),
+        (mine(finding("minor"), verdict="pass", head=SHA, rounds=3), "merge"),
+        (mine(finding("minor"), verdict="changes", head=SHA), "revise"),
+        (mine(finding("minor"), head=SHA), "revise"),
+        (mine(finding("blocking"), verdict="pass", head=SHA), "revise"),
+        (mine(finding("minor"), remark(SOURCERY, name="R2"), verdict="pass", head=SHA), "revise"),
+        (mine(remark(node("mallory", f"**minor**: x {github.FINDING}")), verdict="pass", head=SHA), "revise"),
+        (mine(finding("minor", node("Lewa-Reka", "fix it")), verdict="pass", head=SHA), "revise"),
+        (theirs(finding("minor"), author="Lewa-Reka", verdict="pass", head=SHA), "merge"),
+        (theirs(finding("minor", node("Lewa-Reka", "fix it")), author="Lewa-Reka", verdict="pass", head=SHA), "revise"),
         (mine(verdict="changes", head=SHA), "stuck"),
         (mine(verdict="pass", head=SHA, labels=["needs-maintainer"]), None),
         (theirs(), "review"),
@@ -1016,8 +1030,8 @@ def merging(tmp_path, monkeypatch):
     return go
 
 
-def own(**more):
-    found = mine(verdict="pass", head=SHA, **more)
+def own(*reviews, **more):
+    found = mine(*reviews, verdict="pass", head=SHA, **more)
     found["messages"][0]["body"] = BODY
     return found
 
@@ -1038,6 +1052,13 @@ def test_an_uncertain_change_is_left_with_the_reasons(merging, case):
     calls = merging(own(), **case)
     assert not [c for c in calls if c[0] == "PUT"]
     assert "@Lewa-Reka, please merge it" in next(c[1]["body"] for c in calls if c[0] == "addComment") and "addLabels" in [c[0] for c in calls]
+
+
+def test_open_minor_findings_do_not_stop_the_merge_but_are_named_when_it_is_left(merging):
+    assert "PUT" in [c[0] for c in merging(own(finding("minor")))]
+    calls = merging(own(finding("minor")), doubt="maybe")
+    assert "- `a.yaml:3`" in next(c[1]["body"] for c in calls[-3:] if c[0] == "addComment")
+    assert "Minor findings" not in next(c[1]["body"] for c in reversed(merging(own(), doubt="maybe")) if c[0] == "addComment")
 
 
 def test_remarks_that_were_not_read_stop_the_merge(merging):
