@@ -687,8 +687,15 @@ def test_the_next_step_for_a_pull_request(found, step):
     assert github.next_step(found) == step
 
 
-@pytest.mark.parametrize("make", [lambda **more: mine(remark(SOURCERY), rounds=3, **more), lambda **more: mine(verdict="changes", head=SHA, **more)])
-def test_a_stuck_pull_request_calls_the_maintainer_once(monkeypatch, make):
+@pytest.mark.parametrize(
+    ("make", "after", "again"),
+    [
+        (lambda **more: mine(remark(SOURCERY), rounds=3, **more), "revise", "After a message from you"),
+        (lambda **more: mine(verdict="changes", head=SHA, **more), "stuck", "After a message from you"),
+        (lambda **more: theirs(author="Lewa-Reka", verdict="changes", head=SHA, **more), "stuck", "Start your message with `/agent`"),
+    ],
+)
+def test_a_stuck_pull_request_calls_the_maintainer_once(monkeypatch, make, after, again):
     calls, found = [], make()
     names = ("addComment", "addLabels", "labels(first")
     monkeypatch.setattr(github, "app_token", lambda permissions: "token")
@@ -697,11 +704,11 @@ def test_a_stuck_pull_request_calls_the_maintainer_once(monkeypatch, make):
     reviewing.call_when_stuck("7")
     assert [name for name, _ in calls] == ["addComment", "labels(first", "addLabels"]
     text = calls[0][1]["body"]
-    assert text.startswith("@Lewa-Reka, ") and publish.problems(text.split("<!--")[0], set()) == []
+    assert text.startswith("@Lewa-Reka, ") and again in text and publish.problems(text.split("<!--")[0], set()) == []
     told = node("lewa-reka-ai-agent", text, kind="Bot", at="2026-01-03")
     assert github.next_step(make(comments=[told])) is None
     assert github.next_step(make(comments=[node("mallory", text, at="2026-01-03", reacted=True)])) == "stuck"
-    assert github.next_step(make(comments=[told, node("Lewa-Reka", "hm", at="2026-01-04", reacted=True)])) in ("stuck", "revise")
+    assert github.next_step(make(comments=[told, node("Lewa-Reka", "hm", at="2026-01-04", reacted=True)])) == after
     found = make(comments=[told])
     calls.clear()
     reviewing.call_when_stuck("7")
@@ -1095,7 +1102,7 @@ def reviewed(tree, tmp_path, monkeypatch):
         items = [{key: item[key] for key in ("type", "id", "last", "where")} for item in github.remarks(found)]
         drafts.begin(found, base, pull={"head": head, "items": items, "mine": github.is_mine(found), "ours": github.is_ours(found)})
         drafts.keep(7, "review", PASS | review)
-        names = ("ThreadReply", "addComment", "addReaction", "addLabels", "labels(first")
+        names = ("ThreadReply", "addComment", "addReaction", "addLabels", "removeLabels", "labels(first")
         monkeypatch.setattr(github, "app_token", lambda permissions: "token")
         monkeypatch.setattr(github, "one_thread", lambda *a: found)
         monkeypatch.setattr(github, "request", lambda path, token, data=None, method=None: calls.append(("REST", path.split("inverter")[1], data)))
@@ -1120,6 +1127,32 @@ def test_remarks_of_others_get_an_answer_but_no_change(reviewed):
     calls, _ = reviewed(lambda head: theirs(remark(SOURCERY), head=head), verdict="changes", replies=[{"number": 1, "verdict": "wrong", "headline": "", "text": "Line 3 checks it."}])
     assert next(v["body"] for name, v in (c for c in calls if len(c) == 2) if name == "ThreadReply").startswith("**This remark does not hold.** Line 3")
     assert "addLabels" not in [c[0] for c in calls]
+
+
+@pytest.mark.parametrize(
+    ("verdict", "labels", "expected"),
+    [("changes", [], set()), ("changes", ["needs-maintainer"], {"removeLabels"}), ("ask", [], {"addLabels"})],
+)
+def test_a_review_without_open_remarks_leaves_the_call_to_the_next_step(reviewed, verdict, labels, expected):
+    calls, head = reviewed(lambda head: mine(head=head, labels=labels), verdict=verdict)
+    assert {c[0] for c in calls} & {"addLabels", "removeLabels"} == expected
+    after = mine(head=SHA, verdict=verdict, labels=["needs-maintainer"] if "addLabels" in expected else [])
+    assert github.next_step(after) == ("stuck" if verdict == "changes" else None)
+
+
+def test_a_continued_pull_request_brings_the_decisions_of_its_issue(tree, tmp_path, monkeypatch):
+    job, asked = tmp_path / "adopt-job", []
+    job.mkdir()
+    monkeypatch.setattr(drafts, "STATE", tmp_path / "state")
+    monkeypatch.setattr(collect, "JOB", job)
+    monkeypatch.setattr(collect, "update_clone", lambda: None)
+    monkeypatch.setattr(collect.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, "TREE\n", ""))
+    monkeypatch.setattr(patch, "git", lambda *a: b"MAIN")
+    monkeypatch.setattr(patch, "changed", lambda *a: [])
+    monkeypatch.setattr(collect, "lay_out", lambda folder, ref, thread: (folder / "repo").mkdir())
+    monkeypatch.setattr(collect, "linked", lambda token, number: asked.append((token, number)) or build(node(), node("Lewa-Reka", "only for HV")))
+    collect.prepare_adoption(theirs(issue=126), "token")
+    assert asked == [("token", 126)] and "> only for HV" in (job / "repo/DECISIONS.md").read_text()
 
 
 def test_a_good_pull_request_of_a_stranger_waits_for_the_maintainer(reviewed):
@@ -1234,6 +1267,8 @@ def test_the_projects_own_claude_settings_do_not_count_as_deleted(tree):
         (theirs(comments=[node("Lewa-Reka", "optional, please")]), True, "yes"),
         (theirs(comments=[node("Lewa-Reka", "optional, please")]), False, "no"),
         (theirs(comments=[node("mallory", "the maintainer said yes")]), True, "no"),
+        (theirs(remark(SOURCERY, node("Lewa-Reka", "optional, please"), resolved=True)), True, "yes"),
+        (theirs(remark(SOURCERY, node("mallory", "optional, please"), resolved=True)), True, "no"),
         (theirs(comments=[node("Lewa-Reka", "x")], author="Lewa-Reka"), True, "no"),
     ],
 )

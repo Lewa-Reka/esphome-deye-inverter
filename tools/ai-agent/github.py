@@ -23,7 +23,7 @@ API = "https://api.github.com"
 FIELDS = "id number title body url closed updatedAt createdAt author{login __typename} labels(first:20){nodes{name}} reactionGroups{content viewerHasReacted}"
 COMMENT = "id body createdAt author{login __typename} reactionGroups{content viewerHasReacted}"
 PULL = ("headRefName headRefOid isDraft isCrossRepository commits(last:50){nodes{commit{committedDate messageHeadline}}} closingIssuesReferences(first:1){nodes{number}} "
-        "reviews(last:40){nodes{id body createdAt author{login __typename} reactionGroups{content viewerHasReacted}}} reviewThreads(first:50){pageInfo{hasNextPage} nodes{id isResolved path line "
+        "reviews(last:100){nodes{id body createdAt author{login __typename} reactionGroups{content viewerHasReacted}}} reviewThreads(first:100){pageInfo{hasNextPage} nodes{id isResolved path line "
         "comments(last:20){nodes{id body createdAt author{login __typename}}}}}")
 KINDS = {
     "issue": f"{FIELDS} comments(last:50){{nodes{{{COMMENT}}}}}",

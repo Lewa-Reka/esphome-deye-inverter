@@ -46,7 +46,7 @@ def check(number):
 
 def take_over(number):
     review, meta, thread = load(number, "review"), load(number, "pull"), load(number, "thread")
-    asked = any(m["author"] == MAINTAINER for m in thread["messages"]) or any(m["author"] == MAINTAINER for r in thread["pull"]["reviews"] for m in r["messages"])
+    asked = any(m["author"] == MAINTAINER for m in thread["messages"]) or any(m["author"] == MAINTAINER for r in [*thread["pull"]["reviews"], *thread["pull"].get("settled", [])] for m in r["messages"])
     print("yes" if review["take_over"] and asked and not meta["ours"] else "no")
 
 
@@ -111,10 +111,13 @@ def publish_review(number):
             github.graphql(token, "mutation($id:ID!){addReaction(input:{subjectId:$id,content:EYES}){clientMutationId}}", id=item["id"])
         print(f"{reply['verdict']}: {item['where']}")
     call_maintainer(token, now, [r for r in review["replies"] if r["number"] in links], meta["items"], links)
-    stuck = meta["ours"] and review["verdict"] != "pass" and not inline
+    stuck = meta["ours"] and review["verdict"] == "changes" and not inline
+    asks = meta["ours"] and review["verdict"] == "ask" and not inline
     ready = not meta["ours"] and now["pull"]["author"] != MAINTAINER and review["verdict"] in ("pass", "ask")
-    if stuck or ready:
+    if asks or ready:
         label(token, now, True)
+    elif stuck and NEEDS_MAINTAINER in now["labels"]:
+        label(token, now, False)
 
 
 def call_when_stuck(number):
@@ -129,8 +132,9 @@ def call_when_stuck(number):
         reason = f"I worked in remarks {github.ROUNDS} times since your last message, and these are still open:\n\n{places}"
     else:
         reason = f"My review of {head[:7]} ended with `{now['pull']['verdicts'][head]}`, but no remark is open that I could work in."
+    again = "After a message from you I work in remarks again." if github.is_mine(now) else "Start your message with `/agent`, and I work in remarks again."
     text = (f"@{MAINTAINER}, I do not go on with this pull request by myself. {reason}\n\n"
-            f"Please decide: merge it, close it, or say what to change. After a message from you I work in remarks again.{FOOTER}\n{github.stuck_mark(now)}")
+            f"Please decide: merge it, close it, or say what to change. {again}{FOOTER}\n{github.stuck_mark(now)}")
     github.graphql(token, "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}", id=now["id"], body=text)
     label(token, now, True)
     print(f"#{int(number)} is left for you: {reason}")

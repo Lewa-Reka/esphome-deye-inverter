@@ -122,8 +122,8 @@ def prepare_review(pull, token):
     print("review", "opus" if any(path.startswith("pv_inverter/") for path in changes) else "sonnet", *patch.families(changes))
 
 
-def prepare_adoption(pull):
-    number, head = pull["number"], pull["pull"]["head"]
+def prepare_adoption(pull, token):
+    number, head, issue = pull["number"], pull["pull"]["head"], pull["pull"]["issue"]
     for old in JOB.iterdir():
         shutil.rmtree(old) if old.is_dir() else old.unlink()
     update_clone()
@@ -137,7 +137,7 @@ def prepare_adoption(pull):
         raise SystemExit(f"#{number} changes files that are up to you: {', '.join(closed[:5])}")
     findings = drafts.load(number, "review")["findings"] if (drafts.folder(number) / "review.json").exists() else []
     lay_out(JOB, tree, pull)
-    decisions(pull)
+    decisions(*([linked(token, issue)] if issue else []), pull)
     (JOB / "repo/CHANGE.diff").write_bytes(patch.git("diff", main, tree))
     (JOB / "repo/REVIEW.md").write_text("\n\n".join(["# Findings of your review", *(f"- {f['severity']}, {f['path']}:{f['line']}: {f['text']}" for f in findings), review(remarks(pull))]))
     drafts.begin(pull, main, adopt={"head": head, "tree": tree, "author": pull["pull"]["author"]})
@@ -194,7 +194,7 @@ def main():
             raise SystemExit(f"#{sys.argv[1]} is not an open issue, pull request or discussion")
         if "pull" in match[0]:
             if sys.argv[2:] == ["adopt"]:
-                prepare_adoption(match[0])
+                prepare_adoption(match[0], token)
                 return
             step = next_step(match[0])
             if step == "revise":
