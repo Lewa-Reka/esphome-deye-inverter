@@ -1055,10 +1055,21 @@ def test_an_uncertain_change_is_left_with_the_reasons(merging, case):
 
 
 def test_open_minor_findings_do_not_stop_the_merge_but_are_named_when_it_is_left(merging):
-    assert "PUT" in [c[0] for c in merging(own(finding("minor")))]
-    calls = merging(own(finding("minor")), doubt="maybe")
-    assert "- `a.yaml:3`" in next(c[1]["body"] for c in calls[-3:] if c[0] == "addComment")
-    assert "Minor findings" not in next(c[1]["body"] for c in reversed(merging(own(), doubt="maybe")) if c[0] == "addComment")
+    calls = merging(own(finding("minor")))
+    assert ("PUT", "/pulls/7/merge", {"sha": SHA, "merge_method": "squash"}) in calls
+    calls.clear()
+    merging(own(finding("minor")), doubt="maybe")
+    assert "PUT" not in [c[0] for c in calls] and "- `a.yaml:3`" in next(c[1]["body"] for c in calls if c[0] == "addComment")
+    calls.clear()
+    merging(own(), doubt="maybe")
+    assert "minor findings" not in next(c[1]["body"] for c in calls if c[0] == "addComment")
+
+
+def test_a_path_in_an_open_finding_cannot_call_a_stranger(merging):
+    found = own(finding("minor"))
+    found["pull"]["reviews"][0]["path"] = "docs/x @victim.md"
+    with pytest.raises(publish.Stop, match="@victim"):
+        merging(found, doubt="maybe")
 
 
 def test_remarks_that_were_not_read_stop_the_merge(merging):

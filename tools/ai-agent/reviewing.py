@@ -173,10 +173,10 @@ def merge(number):
         return
     if found:
         lines = "\n".join(f"- {reason}" for reason in dict.fromkeys(found))
-        if hits := problems(lines, people(now)):
-            raise Stop(BLOCKED, "blocked: " + "; ".join(hits))
         minor = "\n".join(f"- `{item['where']}`" for item in github.remarks(now))
-        minor = f"Minor findings are still open. Answer in the thread of one if I should correct it:\n\n{minor}\n\n" if minor else ""
+        minor = f"These threads with minor findings are still open. Answer in one before the merge if I should correct it:\n\n{minor}\n\n" if minor else ""
+        if hits := problems(f"{lines}\n{minor}", people(now)):
+            raise Stop(BLOCKED, "blocked: " + "; ".join(hits))
         note = f"The review found nothing blocking, but I do not merge this by myself:\n\n{lines}\n\n{minor}@{MAINTAINER}, please merge it or say what to change.{FOOTER}\n<!-- lewa-reka-ai-agent:gate:{head} -->"
         if not any(github.by_agent(m) and f"gate:{head}" in m["body"] for m in now["messages"]):
             github.graphql(token, "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){clientMutationId}}", id=now["id"], body=note)
