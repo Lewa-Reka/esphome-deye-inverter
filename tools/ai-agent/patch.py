@@ -34,7 +34,7 @@ def before(commit, path):
 
 
 def ours(path, base):
-    return path in ("THREAD.md", "NOTE.md", "REVIEW.md", "CHANGE.diff", "PULL.md", "EVIDENCE.md") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
+    return path in ("THREAD.md", "NOTE.md", "REVIEW.md", "CHANGE.diff", "PULL.md", "EVIDENCE.md", "DECISIONS.md") or path.startswith((".claude/", "ATTACHMENTS/")) or (path.endswith(".txt") and f"{path[:-4]}.pdf" in base)
 
 
 def keep_line_endings(old, new):
@@ -50,8 +50,9 @@ def marks_in(text):
     return len(re.findall(r"\b(?:skip|skipif|xfail|importorskip)\b", text))
 
 
-def collect(tree, commit, may_be_empty=False):
+def collect(tree, commit, may_be_empty=False, tests_of=None):
     base, changes, wrong = committed(commit), {}, []
+    known = committed(tests_of) if tests_of else base
     seen = set()
     for file in sorted(tree.rglob("*")):
         path = file.relative_to(tree).as_posix()
@@ -84,7 +85,8 @@ def collect(tree, commit, may_be_empty=False):
             if new == old:
                 continue
             if path.startswith("tests/test_"):
-                if lost := tests_in(old.decode()) - tests_in(text):
+                protected = tests_in(before(tests_of or commit, path).decode()) if path in known else set()
+                if lost := (tests_in(old.decode()) & protected) - tests_in(text):
                     wrong.append(f"{path} lost the tests {', '.join(sorted(lost))}")
                 if marks_in(text) > marks_in(old.decode()):
                     wrong.append(f"{path} skips more tests than before")

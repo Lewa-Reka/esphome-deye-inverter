@@ -57,6 +57,26 @@ def review(items):
     return "\n".join(lines)
 
 
+def decisions(*threads):
+    found = []
+    for thread in threads:
+        found += [(m["created"], f"{thread['kind']} #{thread['number']}", [m]) for m in thread["messages"][1:] if m["author"] == MAINTAINER]
+        for remark in [*thread["pull"]["reviews"], *thread["pull"]["settled"]] if "pull" in thread else []:
+            asked = []
+            for m in remark["messages"]:
+                asked.append(m)
+                if m["author"] == MAINTAINER:
+                    found.append((m["created"], f"{' '.join(remark['path'].split())}:{remark['line'] or '?'}", asked))
+                    asked = []
+    lines = ["# What the maintainer decided, oldest first", ""]
+    for created, where, messages in sorted(found, key=lambda entry: entry[0]):
+        lines += [f"## {created} at {where}", ""]
+        for m in messages:
+            lines += [f"### {m['author']} ({role(m)})", "", *quote(m), ""]
+    if found:
+        (JOB / "repo/DECISIONS.md").write_text("\n".join(lines))
+
+
 def prepare_revision(pull, token):
     branch, head, items = pull["pull"]["branch"], pull["pull"]["head"], remarks(pull)
     for old in JOB.iterdir():
@@ -69,6 +89,7 @@ def prepare_revision(pull, token):
     lay_out(JOB, head, issue or pull)
     (JOB / "repo/PULL.md").write_text(packet(pull, {}))
     (JOB / "repo/REVIEW.md").write_text(review(items))
+    decisions(*([issue] if issue else []), pull)
     (JOB / "repo/CHANGE.diff").write_bytes(patch.git("diff", base, head))
     kept = [{key: item[key] for key in ("type", "id", "last", "where")} for item in items]
     drafts.begin(pull, base, remarks={"head": head, "branch": branch, "issue": number, "kind": issue["kind"] if issue else None, "mine": is_mine(pull), "items": kept})
@@ -83,8 +104,10 @@ def prepare_review(pull, token):
     base = patch.git("merge-base", "origin/main", head).decode().strip()
     own = BRANCH.fullmatch(pull["pull"]["branch"]) if is_mine(pull) else None
     issue = int(own[1]) if own else pull["pull"]["issue"]
-    lay_out(JOB, "origin/main", linked(token, issue) if issue else pull)
+    origin = linked(token, issue) if issue else None
+    lay_out(JOB, "origin/main", origin or pull)
     (JOB / "repo/PULL.md").write_text(packet(pull, {}))
+    decisions(*([origin] if origin else []), pull)
     (JOB / "repo/CHANGE.diff").write_bytes(patch.git("diff", "-U8", base, head)[:600_000])
     if items:
         (JOB / "repo/REVIEW.md").write_text(review(items))
@@ -99,8 +122,8 @@ def prepare_review(pull, token):
     print("review", "opus" if any(path.startswith("pv_inverter/") for path in changes) else "sonnet", *patch.families(changes))
 
 
-def prepare_adoption(pull):
-    number, head = pull["number"], pull["pull"]["head"]
+def prepare_adoption(pull, token):
+    number, head, issue = pull["number"], pull["pull"]["head"], pull["pull"]["issue"]
     for old in JOB.iterdir():
         shutil.rmtree(old) if old.is_dir() else old.unlink()
     update_clone()
@@ -114,6 +137,7 @@ def prepare_adoption(pull):
         raise SystemExit(f"#{number} changes files that are up to you: {', '.join(closed[:5])}")
     findings = drafts.load(number, "review")["findings"] if (drafts.folder(number) / "review.json").exists() else []
     lay_out(JOB, tree, pull)
+    decisions(*([linked(token, issue)] if issue else []), pull)
     (JOB / "repo/CHANGE.diff").write_bytes(patch.git("diff", main, tree))
     (JOB / "repo/REVIEW.md").write_text("\n\n".join(["# Findings of your review", *(f"- {f['severity']}, {f['path']}:{f['line']}: {f['text']}" for f in findings), review(remarks(pull))]))
     drafts.begin(pull, main, adopt={"head": head, "tree": tree, "author": pull["pull"]["author"]})
@@ -170,7 +194,7 @@ def main():
             raise SystemExit(f"#{sys.argv[1]} is not an open issue, pull request or discussion")
         if "pull" in match[0]:
             if sys.argv[2:] == ["adopt"]:
-                prepare_adoption(match[0])
+                prepare_adoption(match[0], token)
                 return
             step = next_step(match[0])
             if step == "revise":

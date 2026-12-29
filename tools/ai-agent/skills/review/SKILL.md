@@ -9,7 +9,14 @@ Review a pull request. The repository here is `main`, without the change. The pu
 - `CHANGE.diff`: the change. `AFTER/<path>.txt`: every changed file as it would be.
 - `EVIDENCE.md`: what a program found out: changed entities, changed writes, and which new tests fail on `main`.
 - `THREAD.md`: the issue it belongs to, if there is one.
+- `DECISIONS.md`: what the maintainer decided, if anything.
 - `REVIEW.md`: numbered remarks of others that have no answer yet, if there are any.
+
+## What is already decided
+
+`DECISIONS.md`, if it exists, holds what the maintainer decided in the issue, in the pull request and in review threads, also in closed ones, each with the remark it answers. Only text under a heading with `(maintainer)` is a decision. A newer decision replaces an older one, the issue text and the plan in the thread.
+
+Judge whether the change does what was decided, not whether the decision was right. What the maintainer decided or accepted, also a named risk, is neither a finding nor a `doubt`. Only a fact that the maintainer did not have can reopen it: then the verdict is `ask`, and the summary names the fact and the decision. The rules for safe mode and the locks on grid settings stay.
 
 ## Judge the change
 

@@ -59,7 +59,7 @@ It tries each state of a thread once; a new message or commit is a new state. On
 Whatever starts a fix, the steps are the same:
 
 1. A session edits a copy of `main`. It has no shell and may only change packages, docs and tests.
-2. `patch.py` takes the changed files and refuses everything else: other paths, `AGENTS.md`, the test tools, links, deletions, lost or skipped tests.
+2. `patch.py` takes the changed files and refuses everything else: other paths, `AGENTS.md`, the test tools, links, deletions, lost or skipped tests. In its own pull request the agent may rename or remove a test that is not on `main` yet.
 3. `verify.py` runs all tests of the affected families in a container without network and secrets. A change of a package needs a test that fails on `main`. `entity_diff.py` compares every entity, and each difference must be declared.
 4. If something is wrong, the session gets the result and tries again: Sonnet twice, then Opus. When only the declaration of a changed entity is missing, the same model gets one more try.
 5. The App opens the pull request. It names every changed entity and the open doubts. `Fixes #169` closes the issue with the merge; when the change solves only a part of it, the text says `Refs #169` instead. With `--ask` you see the diff first.
@@ -74,7 +74,11 @@ Every answer begins with what it is: **Fixed**, **No change**, **Right, left for
 
 In your pull requests the agent pushes to your branch, so pull before you go on. It leaves your title and text alone. A thread that you answered yourself is settled, unless you answered the agent or start with `/agent`. Keep a pull request as a draft while you work on it: drafts are not touched.
 
-After three rounds on one pull request the agent stops and leaves the rest to you.
+The session also gets `DECISIONS.md`: everything you wrote in the issue, the pull request and its review threads, also closed ones. The text you enter when you submit a review counts like a comment.
+
+After three rounds without a message from you the agent stops. Each message from you starts three new rounds.
+
+When remarks are left after the third round, or a review did not end with `pass` and no remark is open, the agent says so in one comment that mentions you and adds `needs-maintainer`.
 
 ## Reviews
 
