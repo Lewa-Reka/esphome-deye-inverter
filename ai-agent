@@ -354,9 +354,10 @@ handle() {
         fix "$number" no && return
         reasons="the change could not be finished"
     elif [[ "$verdict" == publish ]] && run show python /opt/ai-agent/publish.py text "$number" | compose run --rm -T publish python /opt/ai-agent/publish.py publish "$number"; then
-        decided "$number" published false true
+        decided "$number" published false true decision "$reasons"
         return
     fi
+    [[ "$verdict" != publish ]] || reasons=""
     reasons="${reasons:-it could not be published}"
     decided "$number" left false true decision "$reasons"
     echo "#$number is left for you: $reasons"

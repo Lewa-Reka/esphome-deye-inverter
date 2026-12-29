@@ -17,6 +17,8 @@ def summary(entries):
     lines = [f"threads: {len({e['number'] for e in sessions})}, sessions: {len(sessions)}, failed: {sum(not e['ok'] for e in sessions)}",
              f"published: {len(published)}, without edits: {sum(not e['edited'] for e in published)}, by itself: {sum(bool(e.get('auto')) for e in published)}",
              f"marked without an answer: {sum(e['outcome'] == 'marked' for e in decisions)}, skipped: {sum(e['outcome'] == 'skipped' for e in decisions)}, left for you: {sum(e['outcome'] == 'left' for e in decisions)}"]
+    if unsure := sorted({e["number"] for e in published if e.get("auto") and e.get("reason")}):
+        lines.append(f"published by itself with something unknown: {', '.join(f'#{number}' for number in unsure)}")
     changes = [e for e in entries if e["kind"] == "change"]
     lines.append(f"code changes: {sum(e['outcome'] == 'pull_request' for e in changes)} pull requests, {sum(e['outcome'] == 'skipped' for e in changes)} skipped, {sum(e['outcome'] == 'failed' for e in changes)} failed")
     lines.append(f"pull requests reviewed: {sum(e['kind'] == 'review' and e['outcome'] == 'reviewed' for e in entries)}")

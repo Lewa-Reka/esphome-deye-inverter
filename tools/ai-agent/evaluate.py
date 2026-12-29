@@ -40,7 +40,7 @@ def main():
     if sys.argv[1] == "prepare":
         prepare(sys.argv[2:])
         return
-    print("| Case | Model | Facts | Missing | Action | Doubt | Turns | USD |\n|---|---|---|---|---|---|---|---|")
+    print("| Case | Model | Facts | Missing | Action | Unknown | Doubt | Turns | USD |\n|---|---|---|---|---|---|---|---|---|")
     totals = {}
     for case in cases():
         for model in MODELS:
@@ -54,7 +54,7 @@ def main():
             for i, value in enumerate((len(case["facts"]) - len(missing), len(case["facts"]), reply.get("total_cost_usd") or 0, bool(answer and publish.route(answer, {"kind": "issue", "title": "", "messages": []})[0] != "ask"), 1)):
                 total[i] += value
             print(f"| #{case['number']} | {model} | {len(case['facts']) - len(missing)}/{len(case['facts'])} | {', '.join(missing) or '-'} | {answer['action'] if answer else 'failed'} | "
-                  f"{'yes' if answer and answer['doubt'] else 'no'} | {reply.get('num_turns')} | {reply.get('total_cost_usd') or 0:.2f} |")
+                  f"{len(answer['unknowns']) if answer else 0} | {'yes' if answer and answer['doubt'] else 'no'} | {reply.get('num_turns')} | {reply.get('total_cost_usd') or 0:.2f} |")
     for model, (found, facts, usd, free, count) in totals.items():
         print(f"\n{model}: {found}/{facts} facts, {usd:.2f} USD, {free} of {count} need no decision")
 
