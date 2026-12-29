@@ -377,7 +377,8 @@ def test_a_draft_of_an_older_version_is_still_shown(case, capsys):
     (drafts.folder(7) / "answer.json").write_text(json.dumps(old))
     (drafts.folder(7) / "triage.json").write_text(json.dumps({"type": "bug", "family": "none", "difficulty": "simple", "reason": "r"}))
     publish.show("7")
-    assert publish.route(old, build(node()))[0] == "publish" and "unknown" not in capsys.readouterr().out
+    shown = capsys.readouterr().out
+    assert publish.route(old, build(node()))[0] == "publish" and "\nhello\n" in shown and "unknown" not in shown
 
 
 def test_the_question_itself_can_be_protected():
